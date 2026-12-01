@@ -45,7 +45,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v180-agendar-escolher-talhoes";
+const APP_VERSION = "build-2026-11-15-v183-parte-digitavel";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5126,10 +5126,12 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         const ordenados = [...candidatos].sort((a, b) => Number(comp[b.key]) - Number(comp[a.key]));
         const base = candidatos.find((c) => c.key === it.baseNu) || ordenados[0];
         const nApps = Math.max(1, todasDatas.length);
-        const kgNuHa = faltaTot[base.key] / areaFaltas;
+        const faltaHa = faltaTot[base.key] / areaFaltas;
+        const fracao = Math.min(1, Math.max(0.05, (Number(it.parte) || 100) / 100));
+        const kgNuHa = faltaHa * fracao;
         const doseHa = kgNuHa / nApps / (Number(comp[base.key]) / 100);
         const cobre = candidatos.map((c) => ({ nu: c, pct: Math.round(((doseHa * nApps * (Number(comp[c.key]) / 100)) / (faltaTot[c.key] / areaFaltas)) * 100) }));
-        return { base, candidatos, doseHa, nApps, kgNuHa, cobre };
+        return { base, candidatos, doseHa, nApps, kgNuHa, faltaHa, fracao, cobre };
     };
     const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0;
     const totalRegistros = talhoesAlvo.length * todasDatas.length * itens.length;
@@ -5202,17 +5204,41 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                     const sg = sugestaoItem(it);
                     if (!sg) return null;
                     if (sg.vazio) return React.createElement("p", { className: "text-[11px] text-stone-500 -mt-1 mb-2" }, "Nada deste produto falta na meta de " + anoDaData + " (o que faltava j\u00E1 foi aplicado ou est\u00E1 agendado).");
+                    // mostra a sugestão na unidade que a pessoa escolheu
+                    const alvosSg = talhoesAlvo.map((tid) => talhoes.find((x) => x.id === tid)).filter(Boolean);
+                    const areaSg = alvosSg.reduce((x, t) => x + (Number(t.area) || 0), 0);
+                    const plantasSg = alvosSg.reduce((x, t) => x + (Number(t.numPlantas) || 0), 0);
+                    const pesoSg = Number(it.pesoSacoRef) || 50;
+                    const fatorSg = (it.unidade === "kg" || it.unidade === "L") ? 1 : it.unidade === "sacos" ? pesoSg : (it.unidade === "kg/ha" || it.unidade === "L/ha") ? areaSg : (it.unidade === "g/planta" || it.unidade === "mL/planta") ? plantasSg / 1000 : 0;
+                    const rotuloSg = { "kg": "kg", "L": "L", "sacos": "sacos", "kg/ha": "kg/ha", "L/ha": "L/ha", "g/planta": "g/planta", "mL/planta": "mL/planta" }[it.unidade] || "kg/ha";
+                    const semPlantasSg = (it.unidade === "g/planta" || it.unidade === "mL/planta") && plantasSg <= 0;
+                    const totalKgSg = sg.doseHa * areaSg;
+                    const valorSg = (fatorSg > 0 && areaSg > 0) ? totalKgSg / fatorSg : sg.doseHa;
+                    const rotuloFinalSg = (fatorSg > 0 && areaSg > 0) ? rotuloSg : "kg/ha";
+                    const casasSg = rotuloFinalSg === "sacos" ? 2 : 1;
+                    const valorTxtSg = fmtBR(valorSg, casasSg);
+                    const ehTotalSg = rotuloFinalSg === "kg" || rotuloFinalSg === "L" || rotuloFinalSg === "sacos";
                     return React.createElement("div", { className: "bg-[#fff7e0] border border-[#e8d9a8] rounded-lg px-3 py-2 -mt-1 mb-2" },
                         React.createElement("p", { className: "text-[11px] font-semibold text-[#8a6d3b] uppercase" }, "\uD83D\uDCA1 Sugest\u00E3o do app"),
-                        React.createElement("p", { className: "text-sm text-stone-800 mt-1" }, React.createElement("b", null, fmtBR(sg.doseHa, 1) + " kg/ha"), " por aplica\u00E7\u00E3o"),
+                        React.createElement("p", { className: "text-sm text-stone-800 mt-1" }, React.createElement("b", null, valorTxtSg + " " + rotuloFinalSg), " por aplica\u00E7\u00E3o" + (ehTotalSg ? " (total para " + alvosSg.length + (alvosSg.length === 1 ? " talh\u00E3o)" : " talh\u00F5es)") : "")),
+                        rotuloFinalSg !== "kg/ha" && React.createElement("p", { className: "text-[11px] text-stone-500" }, "= " + fmtBR(sg.doseHa, 1) + " kg/ha"),
+                        semPlantasSg && React.createElement("p", { className: "text-[11px] text-amber-700" }, "Cadastre o n\u00FAmero de plantas do talh\u00E3o pra calcular por planta."),
                         React.createElement("p", { className: "text-[11px] text-stone-600 mt-1" },
-                            "Faltam " + fmtBR(sg.kgNuHa, 1) + " kg/ha de " + sg.base.label + " na meta de " + anoDaData + ", divididos em " + sg.nApps + (sg.nApps === 1 ? " aplica\u00E7\u00E3o" : " aplica\u00E7\u00F5es") + (semAnaliseQtd > 0 ? ". " + semAnaliseQtd + " talh\u00E3o(\u00F5es) sem an\u00E1lise de solo ficaram de fora do c\u00E1lculo." : ".")),
+                            "Faltam " + fmtBR(sg.faltaHa, 1) + " kg/ha de " + sg.base.label + " na meta de " + anoDaData + (sg.fracao < 1 ? ". Este produto cobre " + Math.round(sg.fracao * 100) + "% (" + fmtBR(sg.kgNuHa, 1) + " kg/ha)" : "") + ", divididos em " + sg.nApps + (sg.nApps === 1 ? " aplica\u00E7\u00E3o" : " aplica\u00E7\u00F5es") + (semAnaliseQtd > 0 ? ". " + semAnaliseQtd + " talh\u00E3o(\u00F5es) sem an\u00E1lise de solo ficaram de fora do c\u00E1lculo." : ".")),
+                        React.createElement("div", { className: "mt-2" },
+                            React.createElement("p", { className: "text-[11px] text-stone-500 mb-1" }, "Quanto da necessidade este produto cobre?"),
+                            React.createElement("div", { className: "flex flex-wrap gap-1" }, [100, 75, 50, 33, 25].map((pc) => React.createElement("button", { key: pc, type: "button", onClick: () => atualizarItem(i, "parte", pc), className: "px-2.5 py-1 rounded-full text-xs font-semibold " + (Math.round(sg.fracao * 100) === pc ? "bg-[#33422e] text-white" : "bg-white text-stone-600 border border-stone-200") }, pc + "%")),
+                                React.createElement("div", { className: "flex items-center gap-1 bg-white border border-[#33422e] rounded-full pl-3 pr-2" },
+                                    React.createElement("span", { className: "text-[11px] text-stone-500" }, "Outro:"),
+                                    React.createElement("input", { type: "number", inputMode: "decimal", min: 5, max: 100, value: it.parte != null ? it.parte : "", placeholder: String(Math.round(sg.fracao * 100)), onChange: (e) => atualizarItem(i, "parte", e.target.value), className: "w-12 py-1 text-xs font-bold text-center outline-none bg-transparent" }),
+                                    React.createElement("span", { className: "text-xs font-bold text-[#33422e]" }, "%"))),
+                            React.createElement("p", { className: "text-[10px] text-stone-400 mt-1" }, "Se outro adubo (ou outro agendamento) vai cobrir o resto, escolha uma parte menor.")),
                         sg.candidatos.length > 1 && React.createElement("div", { className: "mt-2" },
                             React.createElement("p", { className: "text-[11px] text-stone-500 mb-1" }, "Calcular pela necessidade de:"),
                             React.createElement("div", { className: "flex flex-wrap gap-1" }, sg.candidatos.map((c) => React.createElement("button", { key: c.key, type: "button", onClick: () => atualizarItem(i, "baseNu", c.key), className: "px-2.5 py-1 rounded-full text-xs font-semibold " + (sg.base.key === c.key ? "bg-[#33422e] text-white" : "bg-white text-stone-600 border border-stone-200") }, c.label)))),
                         React.createElement("p", { className: "text-[11px] text-stone-500 mt-2" }, "No total das " + sg.nApps + " aplica\u00E7\u00F5es cobre: " + sg.cobre.map((c) => c.nu.label + " " + c.pct + "%").join(" \u00B7 ") + " do que falta."),
                         sg.cobre.some((c) => c.pct > 115) && React.createElement("p", { className: "text-[11px] text-[#a8442f] mt-1" }, "Passa de 100% em algum nutriente. Pode ser bom complementar com outro adubo."),
-                        React.createElement("button", { type: "button", onClick: () => setItens((prev) => prev.map((x, idx) => idx === i ? { ...x, quantidade: String(Math.round(sg.doseHa * 10) / 10), unidade: "kg/ha" } : x)), className: "mt-2 w-full bg-[#33422e] text-white text-sm font-semibold rounded-lg py-2" }, "Usar " + fmtBR(sg.doseHa, 1) + " kg/ha"));
+                        React.createElement("button", { type: "button", onClick: () => setItens((prev) => prev.map((x, idx) => idx === i ? { ...x, quantidade: String(Math.round(valorSg * Math.pow(10, casasSg)) / Math.pow(10, casasSg)), unidade: rotuloFinalSg } : x)), className: "mt-2 w-full bg-[#33422e] text-white text-sm font-semibold rounded-lg py-2" }, "Usar " + valorTxtSg + " " + rotuloFinalSg));
                 })(),
                 (() => {
                     const ehDose = ["kg/ha", "L/ha", "g/planta", "mL/planta"].includes(it.unidade);
@@ -5245,6 +5271,15 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                                 React.createElement("b", { className: "shrink-0" }, total != null ? fmtBR(total, 2) + " " + unidadeGrande : "sem plantas cadastradas"));
                         }));
                 })()))),
+            !initial && itens.length > 1 && sugestaoAtiva && (() => {
+                const somas = {};
+                itens.forEach((it) => { const sg = sugestaoItem(it); if (sg && !sg.vazio) { const k = sg.base.label; somas[k] = (somas[k] || 0) + Math.round(sg.fracao * 100); } });
+                const chaves = Object.keys(somas);
+                return React.createElement("div", { className: "bg-[#eef3e8] border border-[#c9d6bb] rounded-lg px-3 py-2 mb-2" },
+                    React.createElement("p", { className: "text-[11px] font-semibold text-stone-500 uppercase" }, "Divis\u00E3o da necessidade entre os produtos"),
+                    chaves.map((k) => React.createElement("p", { key: k, className: "text-xs mt-1 " + (somas[k] === 100 ? "text-[#33422e]" : "text-[#a8442f]") }, k + ": " + somas[k] + "% " + (somas[k] === 100 ? "\u2714" : somas[k] > 100 ? "(passa de 100%)" : "(faltam " + (100 - somas[k]) + "%)"))),
+                    React.createElement("button", { type: "button", onClick: () => setItens((prev) => prev.map((x) => ({ ...x, parte: Math.round(100 / prev.length) }))), className: "mt-2 text-xs font-bold text-[#33422e] border border-[#33422e] rounded-lg px-3 py-1.5" }, "Dividir igual entre os " + itens.length + " produtos"));
+            })(),
             !initial && React.createElement("button", { type: "button", onClick: adicionarItem, className: "w-full flex items-center justify-center gap-1 border border-dashed border-[#c9a06c] text-[#8a6d3b] rounded-lg py-2 text-xs font-semibold mb-2" },
                 React.createElement(Icon, { name: "plus", size: 14 }),
                 " Adicionar outro produto na mesma calda"),
