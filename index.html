@@ -45,7 +45,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v179-aviso-atualizacao";
+const APP_VERSION = "build-2026-11-15-v180-agendar-escolher-talhoes";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5043,6 +5043,8 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
     const removerDataExtra = (i) => setDatasExtras((prev) => prev.filter((_, idx) => idx !== i));
     const [talhaoId, setTalhaoId] = useState(initial ? initial.talhaoId : (talhoes[0] ? talhoes[0].id : ""));
     const [todosOsTalhoes, setTodosOsTalhoes] = useState(false);
+    const [talhoesSel, setTalhoesSel] = useState(() => (talhoes || []).map((t) => t.id));
+    const alternarTalhaoSel = (id) => setTalhoesSel((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
     const [forma, setForma] = useState(initial ? initial.forma : "solo");
     // Repetir a aplicação (semanal/mensal) até a data final do ciclo
     const [freq, setFreq] = useState("uma");
@@ -5082,7 +5084,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         }
         return base;
     };
-    const talhoesAlvo = todosOsTalhoes ? talhoes.map((t) => t.id) : [talhaoId];
+    const talhoesAlvo = todosOsTalhoes ? talhoes.filter((t) => talhoesSel.includes(t.id)).map((t) => t.id) : [talhaoId];
     const talhaoRef = talhoes.find((t) => t.id === talhoesAlvo[0]);
     // Trocar a unidade já converte o número digitado pra nova unidade
     // (usa a área e o nº de plantas do(s) talhão(ões) escolhido(s))
@@ -5129,7 +5131,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         const cobre = candidatos.map((c) => ({ nu: c, pct: Math.round(((doseHa * nApps * (Number(comp[c.key]) / 100)) / (faltaTot[c.key] / areaFaltas)) * 100) }));
         return { base, candidatos, doseHa, nApps, kgNuHa, cobre };
     };
-    const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoes.length > 0 : talhaoId) && todasDatas.length > 0;
+    const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0;
     const totalRegistros = talhoesAlvo.length * todasDatas.length * itens.length;
     return (React.createElement(Modal, { title: initial ? "Editar agendamento" : "Agendar aplicação", onClose: onClose },
         React.createElement(Field, { label: "Data planejada" },
@@ -5157,6 +5159,18 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         !initial && talhoes.length > 1 && (React.createElement("label", { className: "flex items-center gap-2 mb-3 -mt-1 text-sm text-stone-700 bg-[#f2ece0] rounded-lg px-3 py-2" },
             React.createElement("input", { type: "checkbox", checked: todosOsTalhoes, onChange: (e) => setTodosOsTalhoes(e.target.checked), className: "w-4 h-4 accent-[#33422e]" }),
             `Agendar nos ${talhoes.length} talh\u00F5es de uma vez (mesma data e produto)`)),
+        !initial && todosOsTalhoes && (React.createElement("div", { className: "bg-white border border-stone-200 rounded-lg p-3 mb-3 -mt-1" },
+            React.createElement("div", { className: "flex items-center justify-between mb-1" },
+                React.createElement("p", { className: "text-xs font-semibold text-stone-600" }, "Em quais talh\u00F5es? (" + talhoesAlvo.length + " de " + talhoes.length + ")"),
+                React.createElement("div", { className: "flex gap-3 text-xs font-bold text-[#33422e]" },
+                    React.createElement("button", { type: "button", onClick: () => setTalhoesSel(talhoes.map((t) => t.id)) }, "Todos"),
+                    React.createElement("button", { type: "button", onClick: () => setTalhoesSel([]) }, "Nenhum"))),
+            talhoes.map((t) => React.createElement("label", { key: t.id, className: "flex items-center justify-between gap-2 py-1.5 text-sm text-stone-700 border-t border-stone-100 first:border-t-0" },
+                React.createElement("span", { className: "flex items-center gap-2" },
+                    React.createElement("input", { type: "checkbox", checked: talhoesSel.includes(t.id), onChange: () => alternarTalhaoSel(t.id), className: "w-5 h-5 accent-[#33422e]" }),
+                    t.nome),
+                React.createElement("span", { className: "text-xs text-stone-400" }, fmtBR(Number(t.area) || 0, 2) + " ha"))),
+            talhoesAlvo.length === 0 && React.createElement("p", { className: "text-xs text-[#a8442f] mt-1" }, "Marque pelo menos um talh\u00E3o."))),
         !todosOsTalhoes && (React.createElement(Field, { label: "Talh\u00E3o" },
             React.createElement("select", { className: inputCls, value: talhaoId, onChange: (e) => setTalhaoId(e.target.value) },
                 talhoes.length === 0 && React.createElement("option", { value: "" }, "Nenhum talh\u00E3o cadastrado"),
@@ -5224,7 +5238,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                     }
                     return React.createElement("div", { className: "bg-[#eef3e8] rounded-lg px-3 py-2 -mt-1 mb-2 space-y-1" },
                         React.createElement("p", { className: "text-[11px] font-semibold text-stone-500 uppercase" }, "Quantidade por setor"),
-                        talhoes.map((t) => {
+                        talhoes.filter((t) => talhoesSel.includes(t.id)).map((t) => {
                             const total = calcularTotal(t);
                             return React.createElement("p", { key: t.id, className: "text-xs text-[#33422e] flex items-center justify-between gap-2" },
                                 React.createElement("span", { className: "truncate" }, t.nome),
