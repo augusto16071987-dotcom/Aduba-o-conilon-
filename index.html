@@ -45,7 +45,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v183-parte-digitavel";
+const APP_VERSION = "build-2026-11-15-v184-dividir-por-nutriente";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5278,7 +5278,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                 return React.createElement("div", { className: "bg-[#eef3e8] border border-[#c9d6bb] rounded-lg px-3 py-2 mb-2" },
                     React.createElement("p", { className: "text-[11px] font-semibold text-stone-500 uppercase" }, "Divis\u00E3o da necessidade entre os produtos"),
                     chaves.map((k) => React.createElement("p", { key: k, className: "text-xs mt-1 " + (somas[k] === 100 ? "text-[#33422e]" : "text-[#a8442f]") }, k + ": " + somas[k] + "% " + (somas[k] === 100 ? "\u2714" : somas[k] > 100 ? "(passa de 100%)" : "(faltam " + (100 - somas[k]) + "%)"))),
-                    React.createElement("button", { type: "button", onClick: () => setItens((prev) => prev.map((x) => ({ ...x, parte: Math.round(100 / prev.length) }))), className: "mt-2 text-xs font-bold text-[#33422e] border border-[#33422e] rounded-lg px-3 py-1.5" }, "Dividir igual entre os " + itens.length + " produtos"));
+                    React.createElement("button", { type: "button", onClick: () => { const grupos = {}; itens.forEach((x) => { const g = sugestaoItem(x); if (g && !g.vazio) grupos[g.base.key] = (grupos[g.base.key] || 0) + 1; }); setItens((prev) => prev.map((x) => { const g = sugestaoItem(x); return g && !g.vazio ? { ...x, parte: Math.round(100 / grupos[g.base.key]) } : x; })); }, className: "mt-2 text-xs font-bold text-[#33422e] border border-[#33422e] rounded-lg px-3 py-1.5" }, "Dividir igual entre os que usam o mesmo nutriente"));
             })(),
             !initial && React.createElement("button", { type: "button", onClick: adicionarItem, className: "w-full flex items-center justify-center gap-1 border border-dashed border-[#c9a06c] text-[#8a6d3b] rounded-lg py-2 text-xs font-semibold mb-2" },
                 React.createElement(Icon, { name: "plus", size: 14 }),
