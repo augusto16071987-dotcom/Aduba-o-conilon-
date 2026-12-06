@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v192-aviso-variedade";
+const APP_VERSION = "build-2026-11-15-v193-aviso-10s";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7407,7 +7407,7 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
     const n = itens.length;
     useEffect(() => {
         if (n < 2) { setIdx(0); return; }
-        const t = setInterval(() => setIdx((x) => x + 1), 5000);
+        const t = setInterval(() => setIdx((x) => x + 1), 10000);
         return () => clearInterval(t);
     }, [n]);
     if (n === 0) return null;
@@ -7419,7 +7419,7 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
         React.createElement("div", { key: it.id, className: "flex items-center gap-3", style: { animation: "ncFade .4s ease" } },
             React.createElement("span", { className: "text-3xl leading-none" }, caiu ? "📉" : "📈"),
             React.createElement("div", { className: "flex-1 min-w-0" },
-                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, "Preço do café " + it.curto + (caiu ? " caindo" : " subindo")),
+                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, "Preço do café " + it.curto),
                 React.createElement("p", { className: "text-xs opacity-95 mt-0.5 whitespace-nowrap" }, it.nome + ": " + f(it.atual)),
                 React.createElement("p", { className: "text-xs font-bold mt-0.5 whitespace-nowrap" }, (caiu ? "Caiu " : "Subiu ") + f(dif) + " no último dia")),
             React.createElement("span", { className: "text-xl font-bold shrink-0" }, "›")),
