@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v191-aviso-acima-das-abas";
+const APP_VERSION = "build-2026-11-15-v192-aviso-variedade";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7398,9 +7398,9 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
     // variedades que mudaram de preço (o café do usuário vem primeiro)
     const soArabica = (talhoes || []).length > 0 && talhoes.every((t) => t.cultura === "cafe_arabica");
     const todas = [
-        { id: "conilon", nome: "Conilon 7/8", atual: cot && cot.conilon, ant: cot && cot.anterior && cot.anterior.conilon },
-        { id: "bd", nome: "Arábica bebida dura", atual: cot && cot.bd, ant: cot && cot.anterior && cot.anterior.bd },
-        { id: "br", nome: "Arábica bebida rio", atual: cot && cot.br, ant: cot && cot.anterior && cot.anterior.br },
+        { id: "conilon", curto: "Conilon", nome: "Conilon 7/8", atual: cot && cot.conilon, ant: cot && cot.anterior && cot.anterior.conilon },
+        { id: "bd", curto: "Arábica dura", nome: "Arábica bebida dura", atual: cot && cot.bd, ant: cot && cot.anterior && cot.anterior.bd },
+        { id: "br", curto: "Arábica rio", nome: "Arábica bebida rio", atual: cot && cot.br, ant: cot && cot.anterior && cot.anterior.br },
     ];
     if (soArabica) todas.push(todas.shift());
     const itens = todas.filter((v) => v.atual != null && v.ant != null && v.atual !== v.ant);
@@ -7419,8 +7419,9 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
         React.createElement("div", { key: it.id, className: "flex items-center gap-3", style: { animation: "ncFade .4s ease" } },
             React.createElement("span", { className: "text-3xl leading-none" }, caiu ? "📉" : "📈"),
             React.createElement("div", { className: "flex-1 min-w-0" },
-                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, caiu ? "Preço do café caindo" : "Preço do café subindo"),
-                React.createElement("p", { className: "text-xs opacity-95 mt-0.5" }, it.nome + ": " + f(it.atual) + " · " + (caiu ? "caiu " : "subiu ") + f(dif) + " no último dia")),
+                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, "Preço do café " + it.curto + (caiu ? " caindo" : " subindo")),
+                React.createElement("p", { className: "text-xs opacity-95 mt-0.5 whitespace-nowrap" }, it.nome + ": " + f(it.atual)),
+                React.createElement("p", { className: "text-xs font-bold mt-0.5 whitespace-nowrap" }, (caiu ? "Caiu " : "Subiu ") + f(dif) + " no último dia")),
             React.createElement("span", { className: "text-xl font-bold shrink-0" }, "›")),
         React.createElement("div", { className: "flex items-center justify-between mt-1.5" },
             React.createElement("p", { className: "text-[11px] font-semibold opacity-90" }, "Toque para ver os preços detalhados →"),
