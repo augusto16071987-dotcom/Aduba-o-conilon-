@@ -21,7 +21,8 @@
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.4); }
-  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes ncFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .animate-spin { animation: spin 1s linear infinite; }
   @keyframes crescer {
     0%, 100% { transform: scaleY(1) scaleX(1) translateY(0); }
@@ -45,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v189-aviso-preco-cafe";
+const APP_VERSION = "build-2026-11-15-v191-aviso-acima-das-abas";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7387,29 +7388,43 @@ function ResumoLavouraCard({ talhoes }) {
 function AvisoPrecoCafe({ talhoes, onAbrir }) {
     const ler = () => { try { return JSON.parse(localStorage.getItem(STORAGE_PREFIX + "cotacao_cache") || "null"); } catch (e) { return null; } };
     const [cot, setCot] = useState(ler);
+    const [idx, setIdx] = useState(0);
     useEffect(() => {
         const atualizar = () => setCot(ler());
         window.addEventListener("nc-cotacao", atualizar);
         window.addEventListener("storage", atualizar);
         return () => { window.removeEventListener("nc-cotacao", atualizar); window.removeEventListener("storage", atualizar); };
     }, []);
-    if (!cot || !cot.anterior) return null;
+    // variedades que mudaram de preço (o café do usuário vem primeiro)
     const soArabica = (talhoes || []).length > 0 && talhoes.every((t) => t.cultura === "cafe_arabica");
-    const nome = soArabica ? "Arábica bebida dura" : "Conilon 7/8";
-    const atual = soArabica ? cot.bd : cot.conilon;
-    const ant = soArabica ? cot.anterior.bd : cot.anterior.conilon;
-    if (atual == null || ant == null || atual === ant) return null;
-    const caiu = atual < ant;
-    const dif = Math.abs(atual - ant);
+    const todas = [
+        { id: "conilon", nome: "Conilon 7/8", atual: cot && cot.conilon, ant: cot && cot.anterior && cot.anterior.conilon },
+        { id: "bd", nome: "Arábica bebida dura", atual: cot && cot.bd, ant: cot && cot.anterior && cot.anterior.bd },
+        { id: "br", nome: "Arábica bebida rio", atual: cot && cot.br, ant: cot && cot.anterior && cot.anterior.br },
+    ];
+    if (soArabica) todas.push(todas.shift());
+    const itens = todas.filter((v) => v.atual != null && v.ant != null && v.atual !== v.ant);
+    const n = itens.length;
+    useEffect(() => {
+        if (n < 2) { setIdx(0); return; }
+        const t = setInterval(() => setIdx((x) => x + 1), 5000);
+        return () => clearInterval(t);
+    }, [n]);
+    if (n === 0) return null;
+    const it = itens[idx % n];
+    const caiu = it.atual < it.ant;
+    const dif = Math.abs(it.atual - it.ant);
     const f = (v) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return React.createElement("button", { type: "button", onClick: onAbrir, className: "w-full text-left rounded-2xl p-3 shadow-md text-white active:opacity-90 " + (caiu ? "bg-gradient-to-r from-[#b3261e] to-[#d6453a]" : "bg-gradient-to-r from-[#1f7a4d] to-[#2e9e66]") },
-        React.createElement("div", { className: "flex items-center gap-3" },
+    return React.createElement("button", { type: "button", onClick: onAbrir, className: "w-full text-left rounded-2xl p-3 shadow-md text-white active:opacity-90 transition-colors duration-500 " + (caiu ? "bg-gradient-to-r from-[#b3261e] to-[#d6453a]" : "bg-gradient-to-r from-[#1f7a4d] to-[#2e9e66]") },
+        React.createElement("div", { key: it.id, className: "flex items-center gap-3", style: { animation: "ncFade .4s ease" } },
             React.createElement("span", { className: "text-3xl leading-none" }, caiu ? "📉" : "📈"),
             React.createElement("div", { className: "flex-1 min-w-0" },
                 React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, caiu ? "Preço do café caindo" : "Preço do café subindo"),
-                React.createElement("p", { className: "text-xs opacity-95 mt-0.5" }, nome + ": " + f(atual) + " · " + (caiu ? "caiu " : "subiu ") + f(dif) + " no último dia")),
+                React.createElement("p", { className: "text-xs opacity-95 mt-0.5" }, it.nome + ": " + f(it.atual) + " · " + (caiu ? "caiu " : "subiu ") + f(dif) + " no último dia")),
             React.createElement("span", { className: "text-xl font-bold shrink-0" }, "›")),
-        React.createElement("p", { className: "text-[11px] font-semibold mt-1.5 opacity-90" }, "Toque para ver os preços detalhados →"));
+        React.createElement("div", { className: "flex items-center justify-between mt-1.5" },
+            React.createElement("p", { className: "text-[11px] font-semibold opacity-90" }, "Toque para ver os preços detalhados →"),
+            n > 1 && React.createElement("div", { className: "flex gap-1" }, itens.map((v, k) => React.createElement("span", { key: v.id, className: "w-1.5 h-1.5 rounded-full bg-white " + (k === idx % n ? "opacity-100" : "opacity-40") })))));
 }
 function CotacaoCard() {
     const [cot, setCot] = useState(null);
@@ -8880,6 +8895,7 @@ function App() {
                         React.createElement("button", { onClick: () => setShowConfiguracoes(true), className: "text-[#cdd7c4]", "aria-label": "Configura\u00E7\u00F5es" },
                             React.createElement(Icon, { name: "settings", size: 20 })))),
                 React.createElement("p", { className: "text-[#cdd7c4] text-sm mt-1" }, "Controle de talh\u00F5es, an\u00E1lises, pragas e aduba\u00E7\u00E3o da sua lavoura"),
+                aba !== "cafe" && React.createElement("div", { className: "mt-3" }, React.createElement(AvisoPrecoCafe, { talhoes: talhoes, onAbrir: () => setAbaInicio("cafe") })),
                 React.createElement("div", { className: "flex mt-3 -mx-1", role: "tablist" }, [["inicio", "\uD83C\uDFE0", "In\u00EDcio"], ["cafe", "BOLSA", "Pre\u00E7o"], ["tempo", "\uD83C\uDF24\uFE0F", "Tempo"], ["lavoura", "\uD83E\uDDF0", "Ferramentas"]].map(([id, em, nome]) => React.createElement("button", { key: id, type: "button", role: "tab", "aria-selected": aba === id, onClick: () => setAbaInicio(id), className: "flex-1 flex flex-col items-center gap-0.5 pt-1 pb-1.5 border-b-[3px] relative " + (aba === id ? "border-white text-white" : "border-transparent text-[#a9b79e]") },
                     React.createElement("span", { className: "text-lg leading-none h-[27px] flex items-center" }, em === "BOLSA" ? React.createElement("svg", { width: 32, height: 27, viewBox: "0 0 26 22", "aria-hidden": "true" },
                         React.createElement("g", { transform: "rotate(-35 10 12)" },
@@ -8892,7 +8908,6 @@ function App() {
             React.createElement("div", { className: "px-4 mt-4 space-y-3" },
                 React.createElement(AvisoVencimento, null),
                 React.createElement("div", { style: { display: "none" }, "aria-hidden": "true" }, React.createElement(CotacaoCard, null)),
-                aba !== "cafe" && React.createElement(AvisoPrecoCafe, { talhoes: talhoes, onAbrir: () => setAbaInicio("cafe") }),
                 aba === "lavoura" && React.createElement("div", { className: "space-y-3" },
                 atrasados.length > 0 && (React.createElement("button", { onClick: () => setShowCalendario(true), className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3 active:bg-[#fae5d6]" },
                     React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
