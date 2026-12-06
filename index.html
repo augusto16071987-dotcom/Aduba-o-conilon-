@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v194-dolar";
+const APP_VERSION = "build-2026-11-15-v195-compartilhar-precos";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7426,6 +7426,92 @@ function DolarCard() {
         d && d.alta && React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "M\u00E1xima R$ " + f2(d.alta) + " \u00B7 M\u00EDnima R$ " + f2(d.baixa)),
         React.createElement("p", { className: "text-[11px] text-gray-400 mt-1" }, "Cota\u00E7\u00E3o comercial em tempo quase real (varia durante o dia)."));
 }
+/* Compartilhar preços: desenha uma imagem (dólar + cotação + últimos dias) e abre o compartilhar do celular */
+function desenharImagemPrecos() {
+    let cot = null; try { cot = JSON.parse(localStorage.getItem(STORAGE_PREFIX + "cotacao_cache") || "null"); } catch (e) { }
+    const dol = lerDolar();
+    const W = 1080, H = 1900;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d");
+    const F = "system-ui, -apple-system, Roboto, Arial, sans-serif";
+    const money = (v, d) => v == null ? "—" : "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d });
+    const rr = (x, y, w, h, r, fill) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fillStyle = fill; c.fill(); };
+    const tx = (t, x, y, size, cor, peso, al) => { c.font = (peso || "400") + " " + size + "px " + F; c.fillStyle = cor; c.textAlign = al || "left"; c.fillText(t, x, y); };
+    const VERDE = "#1f7a4d", VERM = "#c62828";
+    c.fillStyle = "#f2ece0"; c.fillRect(0, 0, W, H);
+    // cabeçalho
+    const g = c.createLinearGradient(0, 0, W, 260); g.addColorStop(0, "#3a4d33"); g.addColorStop(1, "#232f1f");
+    c.fillStyle = g; c.fillRect(0, 0, W, 250);
+    tx("NutriCafé", 60, 120, 72, "#ffffff", "800");
+    const agora = new Date();
+    tx("Preços de hoje · " + agora.toLocaleDateString("pt-BR") + " " + agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), 60, 190, 38, "#d9e2d2", "500");
+    let y = 290;
+    // dólar
+    rr(40, y, W - 80, 250, 36, "#ffffff");
+    tx("💵 Dólar hoje", 80, y + 70, 44, "#1f2937", "700");
+    if (dol) {
+        tx(money(dol.bid), 80, y + 170, 96, "#111827", "800");
+        if (dol.varBid) { const up = dol.varBid > 0; tx((up ? "▲ " : "▼ ") + money(Math.abs(dol.varBid)), W - 80, y + 140, 48, up ? VERDE : VERM, "700", "right"); tx((dol.pct > 0 ? "+" : "") + dol.pct.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%", W - 80, y + 195, 38, up ? VERDE : VERM, "600", "right"); }
+        if (dol.alta) tx("Máxima " + money(dol.alta) + " · Mínima " + money(dol.baixa), 80, y + 225, 32, "#6b7280", "400");
+    } else tx("indisponível", 80, y + 160, 56, "#9ca3af", "600");
+    y += 290;
+    // cotação café
+    rr(40, y, W - 80, 410, 36, "#ffffff");
+    c.save(); c.beginPath(); c.rect(40, y, W - 80, 100); c.clip(); rr(40, y, W - 80, 160, 36, "#e6eadb"); c.restore();
+    tx("☕ COTAÇÃO DO CAFÉ — CCCV VITÓRIA", 80, y + 64, 36, "#33422e", "700");
+    const cols = [["Arábica", "Bebida dura", cot && cot.bd, cot && cot.anterior && cot.anterior.bd], ["Arábica", "Bebida rio", cot && cot.br, cot && cot.anterior && cot.anterior.br], ["Conilon", "7/8", cot && cot.conilon, cot && cot.anterior && cot.anterior.conilon]];
+    const cw = (W - 80) / 3;
+    cols.forEach((k, i) => {
+        const cx = 40 + cw * i + cw / 2;
+        tx(k[0], cx, y + 150, 32, "#78716c", "400", "center"); tx(k[1], cx, y + 190, 32, "#78716c", "400", "center");
+        tx(k[2] != null ? money(k[2]) : "—", cx, y + 265, 42, "#1c1917", "800", "center");
+        if (k[2] != null && k[3] != null && k[2] !== k[3]) { const up = k[2] > k[3]; tx((up ? "▲ " : "▼ ") + money(Math.abs(k[2] - k[3])), cx, y + 325, 34, up ? VERDE : VERM, "700", "center"); }
+        if (i > 0) { c.fillStyle = "#f1f1ee"; c.fillRect(40 + cw * i, y + 120, 3, 230); }
+    });
+    tx(cot && cot.dia ? "Ref. " + cot.dia + " · R$/saca 60kg" : "", 80, y + 385, 28, "#9ca3af", "400");
+    y += 450;
+    // últimos dias
+    const h = (cot && cot.historico ? cot.historico : []).slice(0, 5);
+    if (h.length > 1) {
+        const alt = 165 + h.length * 70;
+        rr(40, y, W - 80, alt, 36, "#ffffff");
+        tx("Últimos dias", 80, y + 70, 38, "#33422e", "700");
+        const xs = [80, 520, 760, 1000];
+        ["Dia", "A. dura", "A. rio", "Conilon"].forEach((t, i) => tx(t, xs[i], y + 120, 30, "#9ca3af", "600", i === 0 ? "left" : "right"));
+        h.forEach((d, i) => {
+            const yy = y + 185 + i * 70;
+            if (i === 0) rr(60, yy - 45, W - 120, 62, 14, "#f2ece0");
+            const pe = i === 0 ? "700" : "400", cor = i === 0 ? "#1c1917" : "#57534e";
+            tx(d.dia, xs[0], yy, 36, cor, pe, "left");
+            [d.bd, d.br, d.conilon].forEach((v, j) => tx(v != null ? v.toLocaleString("pt-BR") : "—", xs[j + 1], yy, 36, cor, pe, "right"));
+        });
+        y += alt + 30;
+    }
+    // rodapé
+    const alturaFinal = Math.min(H, y + 100);
+    tx("Acompanhe pelo app NutriCafé · nutricafe.app.br", W / 2, alturaFinal - 45, 32, "#78716c", "600", "center");
+    // recorta a altura usada
+    const out = document.createElement("canvas"); out.width = W; out.height = alturaFinal;
+    out.getContext("2d").drawImage(cv, 0, 0);
+    return out;
+}
+async function compartilharPrecos() {
+    const cv = desenharImagemPrecos();
+    const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+    if (!blob) { alert("Não consegui gerar a imagem."); return; }
+    const nome = "precos-cafe-" + new Date().toISOString().slice(0, 10) + ".png";
+    const arq = new File([blob], nome, { type: "image/png" });
+    try {
+        if (navigator.canShare && navigator.canShare({ files: [arq] })) { await navigator.share({ files: [arq], title: "Preços do café e dólar", text: "Preços do café e dólar de hoje — NutriCafé" }); return; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function BotaoCompartilharPrecos() {
+    const [ocupado, setOcupado] = useState(false);
+    return React.createElement("button", { type: "button", disabled: ocupado, onClick: async () => { setOcupado(true); try { await compartilharPrecos(); } catch (e) { } setOcupado(false); }, className: "w-full mt-3 bg-[#33422e] text-white font-bold rounded-2xl py-3.5 text-sm shadow active:opacity-80 disabled:opacity-60" }, ocupado ? "Gerando imagem..." : "📤 Compartilhar preços (imagem)");
+}
 function AvisoPrecoCafe({ talhoes, onAbrir }) {
     const ler = () => { try { return JSON.parse(localStorage.getItem(STORAGE_PREFIX + "cotacao_cache") || "null"); } catch (e) { return null; } };
     const [cot, setCot] = useState(ler);
@@ -8982,6 +9068,7 @@ function App() {
                     " Ativar avisos de atraso neste aparelho")),
                 aba === "cafe" && React.createElement(DolarCard, null),
                 aba === "cafe" && React.createElement(CotacaoCard, null),
+                aba === "cafe" && React.createElement(BotaoCompartilharPrecos, null),
                 aba === "tempo" && React.createElement(React.Fragment, null, React.createElement(PrevisaoTempoCard, null), React.createElement("div", { className: "mt-3" }, React.createElement(CartaoChuva, null))),
                 aba === "inicio" && talhoes.length > 0 && React.createElement(ResumoLavouraCard, { talhoes: talhoes }),
                 aba === "lavoura" && React.createElement("div", { className: "grid grid-cols-2 gap-3" },
