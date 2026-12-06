@@ -45,7 +45,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v186-estoque-uma-caixa";
+const APP_VERSION = "build-2026-11-15-v189-aviso-preco-cafe";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -950,29 +950,34 @@ try { if ("serviceWorker" in navigator) window.addEventListener("load", () => { 
                 try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { }
                 location.reload();
             };
-            x.onclick = () => { try { sessionStorage.setItem("nc_aviso_versao_ok", nova); } catch (e) { } box.remove(); mostrando = false; };
+            x.onclick = () => { try { localStorage.setItem("nc_aviso_versao_ok", nova + "|" + Date.now()); } catch (e) { } box.remove(); mostrando = false; };
             box.appendChild(txt); box.appendChild(bt); box.appendChild(x);
             document.body.appendChild(box);
         };
         const checar = async (forcar) => {
             if (mostrando) return;
             const agora = Date.now();
-            if (!forcar && agora - ultima < 10 * 60 * 1000) return;
-            ultima = agora;
+            if (!forcar && agora - ultima < 2 * 60 * 1000) return;
             try {
                 const url = new URL("index.html", location.href); url.searchParams.set("_v", String(agora));
                 const r = await fetch(url.toString(), { cache: "no-store", headers: { Range: "bytes=0-20000" } });
                 if (!r.ok) return;
                 const t = await r.text();
                 const m = t.match(/const APP_VERSION = "([^"]+)"/);
+                if (m) ultima = agora;
                 if (!m || m[1] === APP_VERSION) return;
-                let dispensada = ""; try { dispensada = sessionStorage.getItem("nc_aviso_versao_ok") || ""; } catch (e) { }
-                if (dispensada === m[1]) return;
+                let dispensada = ""; try { dispensada = localStorage.getItem("nc_aviso_versao_ok") || ""; } catch (e) { }
+                const [vDisp, quando] = dispensada.split("|");
+                if (vDisp === m[1] && agora - Number(quando || 0) < 30 * 60 * 1000) return;
                 mostrar(m[1]);
             } catch (e) { }
         };
-        window.addEventListener("load", () => setTimeout(() => checar(true), 3000));
+        // não espera o evento "load" (que atrasa se a internet estiver lenta): confere 3s depois de abrir
+        setTimeout(() => checar(true), 3000);
         document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checar(false); });
+        window.addEventListener("focus", () => checar(false));
+        window.addEventListener("pageshow", () => checar(false));
+        window.addEventListener("online", () => checar(true));
         setInterval(() => checar(false), 30 * 60 * 1000);
     } catch (e) { }
 })();
@@ -7377,6 +7382,35 @@ function ResumoLavouraCard({ talhoes }) {
                 React.createElement("b", { className: "text-stone-800" }, fmtBR(g.area, 2) + " ha"),
                 React.createElement("span", { className: "block text-[11px] text-stone-500" }, g.plantas > 0 ? fmtInt(g.plantas) + " p\u00E9s" : "p\u00E9s n\u00E3o informados"))))));
 }
+/* Faixa chamativa no topo da tela inicial: preço do café caindo (vermelho) ou subindo (verde).
+   Usa o último preço guardado neste aparelho; toque abre a aba Preço. */
+function AvisoPrecoCafe({ talhoes, onAbrir }) {
+    const ler = () => { try { return JSON.parse(localStorage.getItem(STORAGE_PREFIX + "cotacao_cache") || "null"); } catch (e) { return null; } };
+    const [cot, setCot] = useState(ler);
+    useEffect(() => {
+        const atualizar = () => setCot(ler());
+        window.addEventListener("nc-cotacao", atualizar);
+        window.addEventListener("storage", atualizar);
+        return () => { window.removeEventListener("nc-cotacao", atualizar); window.removeEventListener("storage", atualizar); };
+    }, []);
+    if (!cot || !cot.anterior) return null;
+    const soArabica = (talhoes || []).length > 0 && talhoes.every((t) => t.cultura === "cafe_arabica");
+    const nome = soArabica ? "Arábica bebida dura" : "Conilon 7/8";
+    const atual = soArabica ? cot.bd : cot.conilon;
+    const ant = soArabica ? cot.anterior.bd : cot.anterior.conilon;
+    if (atual == null || ant == null || atual === ant) return null;
+    const caiu = atual < ant;
+    const dif = Math.abs(atual - ant);
+    const f = (v) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return React.createElement("button", { type: "button", onClick: onAbrir, className: "w-full text-left rounded-2xl p-3 shadow-md text-white active:opacity-90 " + (caiu ? "bg-gradient-to-r from-[#b3261e] to-[#d6453a]" : "bg-gradient-to-r from-[#1f7a4d] to-[#2e9e66]") },
+        React.createElement("div", { className: "flex items-center gap-3" },
+            React.createElement("span", { className: "text-3xl leading-none" }, caiu ? "📉" : "📈"),
+            React.createElement("div", { className: "flex-1 min-w-0" },
+                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, caiu ? "Preço do café caindo" : "Preço do café subindo"),
+                React.createElement("p", { className: "text-xs opacity-95 mt-0.5" }, nome + ": " + f(atual) + " · " + (caiu ? "caiu " : "subiu ") + f(dif) + " no último dia")),
+            React.createElement("span", { className: "text-xl font-bold shrink-0" }, "›")),
+        React.createElement("p", { className: "text-[11px] font-semibold mt-1.5 opacity-90" }, "Toque para ver os preços detalhados →"));
+}
 function CotacaoCard() {
     const [cot, setCot] = useState(null);
     const [status, setStatus] = useState("carregando");
@@ -7562,7 +7596,7 @@ function CotacaoCard() {
             setDebugInfo(diagnostico);
             const parsed = { ...melhor.encontrado, atualizadoEm: new Date().toISOString(), fonte: melhor.fonte };
             setCot(parsed);
-            localStorage.setItem(STORAGE_PREFIX + "cotacao_cache", JSON.stringify(parsed));
+            localStorage.setItem(STORAGE_PREFIX + "cotacao_cache", JSON.stringify(parsed)); try { window.dispatchEvent(new Event("nc-cotacao")); } catch (e) { }
             setStatus("ok");
             return;
         }
@@ -7579,7 +7613,7 @@ function CotacaoCard() {
                 if (encontrado) {
                     const parsed = { ...encontrado, atualizadoEm: new Date().toISOString() };
                     setCot(parsed);
-                    localStorage.setItem(STORAGE_PREFIX + "cotacao_cache", JSON.stringify(parsed));
+                    localStorage.setItem(STORAGE_PREFIX + "cotacao_cache", JSON.stringify(parsed)); try { window.dispatchEvent(new Event("nc-cotacao")); } catch (e) { }
                     setStatus("ok");
                     return;
                 }
@@ -7596,12 +7630,26 @@ function CotacaoCard() {
     useEffect(() => { buscar(); }, [buscar]);
     const fmt = (v) => (v != null ? "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
     const linkOficial = "https://cccv.org.br/cotacao/";
+    // seta + quanto subiu/caiu em reais. Subiu: seta em cima, valor embaixo. Caiu: valor em cima, seta embaixo.
     function Variacao({ atual, anterior }) {
+        const vazio = React.createElement("div", { className: "h-9" });
         if (atual == null || anterior == null || atual === anterior)
-            return null;
+            return vazio;
         const subiu = atual > anterior;
-        return (React.createElement("span", { className: "inline-flex items-center " + (subiu ? "text-emerald-600" : "text-red-600") },
-            React.createElement(Icon, { name: subiu ? "arrowUp" : "arrowDown", size: 12 })));
+        const dif = Math.abs(atual - anterior);
+        const valor = React.createElement("span", { className: "text-[11px] font-semibold leading-none" }, "R$ " + dif.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const seta = React.createElement(Icon, { name: subiu ? "arrowUp" : "arrowDown", size: 14 });
+        return React.createElement("div", { className: "h-9 flex flex-col items-center justify-center gap-0.5 " + (subiu ? "text-emerald-600" : "text-red-600") },
+            subiu ? seta : valor,
+            subiu ? valor : seta);
+    }
+    function ColunaCotacao({ linha1, linha2, valor, anterior }) {
+        return React.createElement("div", { className: "px-1 py-3 text-center flex flex-col items-center" },
+            React.createElement("p", { className: "text-[11px] text-stone-400 leading-tight h-8" },
+                React.createElement("span", { className: "block" }, linha1),
+                React.createElement("span", { className: "block" }, linha2)),
+            React.createElement("p", { className: "text-sm font-bold text-stone-800 mt-1 whitespace-nowrap" }, fmt(valor)),
+            React.createElement(Variacao, { atual: valor, anterior: anterior }));
     }
     return (React.createElement("div", { className: "bg-white rounded-2xl shadow-sm overflow-hidden" },
         React.createElement("div", { className: "flex items-center justify-between px-4 py-2.5 bg-[#e7ebdd]" },
@@ -7611,33 +7659,9 @@ function CotacaoCard() {
             React.createElement("button", { onClick: buscar, className: "text-[#33422e]", "aria-label": "Atualizar" },
                 React.createElement(Icon, { name: "refresh", size: 14, className: status === "carregando" ? "animate-spin" : "" }))),
         cot ? (React.createElement("div", { className: "grid grid-cols-3 divide-x divide-stone-100" },
-            React.createElement("div", { className: "p-3 text-center" },
-                React.createElement("p", { className: "text-[11px] text-stone-400 leading-tight" },
-                    "Ar\u00E1bica",
-                    "\n",
-                    "Bebida dura"),
-                React.createElement("p", { className: "text-sm font-bold text-stone-800 mt-1 flex items-center justify-center gap-1" },
-                    fmt(cot.bd),
-                    " ",
-                    React.createElement(Variacao, { atual: cot.bd, anterior: cot.anterior && cot.anterior.bd }))),
-            React.createElement("div", { className: "p-3 text-center" },
-                React.createElement("p", { className: "text-[11px] text-stone-400 leading-tight" },
-                    "Ar\u00E1bica",
-                    "\n",
-                    "Bebida rio"),
-                React.createElement("p", { className: "text-sm font-bold text-stone-800 mt-1 flex items-center justify-center gap-1" },
-                    fmt(cot.br),
-                    " ",
-                    React.createElement(Variacao, { atual: cot.br, anterior: cot.anterior && cot.anterior.br }))),
-            React.createElement("div", { className: "p-3 text-center" },
-                React.createElement("p", { className: "text-[11px] text-stone-400 leading-tight" },
-                    "Conilon",
-                    "\n",
-                    "7/8"),
-                React.createElement("p", { className: "text-sm font-bold text-stone-800 mt-1 flex items-center justify-center gap-1" },
-                    fmt(cot.conilon),
-                    " ",
-                    React.createElement(Variacao, { atual: cot.conilon, anterior: cot.anterior && cot.anterior.conilon }))))) : (React.createElement("div", { className: "p-4 text-center text-sm text-stone-400" }, status === "carregando" ? "Buscando cotação (até ~30s)..." : "Não foi possível carregar automaticamente.")),
+            React.createElement(ColunaCotacao, { linha1: "Ar\u00E1bica", linha2: "Bebida dura", valor: cot.bd, anterior: cot.anterior && cot.anterior.bd }),
+            React.createElement(ColunaCotacao, { linha1: "Ar\u00E1bica", linha2: "Bebida rio", valor: cot.br, anterior: cot.anterior && cot.anterior.br }),
+            React.createElement(ColunaCotacao, { linha1: "Conilon", linha2: "7/8", valor: cot.conilon, anterior: cot.anterior && cot.anterior.conilon })))  : (React.createElement("div", { className: "p-4 text-center text-sm text-stone-400" }, status === "carregando" ? "Buscando cotação (até ~30s)..." : "Não foi possível carregar automaticamente.")),
         status === "erro" && cot && (React.createElement("p", { className: "px-4 py-1.5 text-[11px] text-amber-700 bg-amber-50 border-t border-amber-100" }, "N\u00E3o consegui atualizar agora (conex\u00E3o lenta ou bloqueada) \u2014 mostrando o \u00FAltimo valor salvo neste aparelho.")),
         React.createElement("div", { className: "px-4 py-2 text-[11px] text-stone-400 border-t border-stone-100 flex items-center justify-between gap-2" },
             React.createElement("span", null, cot && cot.dia ? `Ref. ${cot.dia} · R$/saca 60kg` : ""),
@@ -8867,6 +8891,8 @@ function App() {
                     id === "lavoura" && atrasados.length > 0 && React.createElement("span", { className: "absolute top-0 right-[22%] w-2.5 h-2.5 rounded-full bg-[#e0573d]" }))))),
             React.createElement("div", { className: "px-4 mt-4 space-y-3" },
                 React.createElement(AvisoVencimento, null),
+                React.createElement("div", { style: { display: "none" }, "aria-hidden": "true" }, React.createElement(CotacaoCard, null)),
+                aba !== "cafe" && React.createElement(AvisoPrecoCafe, { talhoes: talhoes, onAbrir: () => setAbaInicio("cafe") }),
                 aba === "lavoura" && React.createElement("div", { className: "space-y-3" },
                 atrasados.length > 0 && (React.createElement("button", { onClick: () => setShowCalendario(true), className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3 active:bg-[#fae5d6]" },
                     React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
