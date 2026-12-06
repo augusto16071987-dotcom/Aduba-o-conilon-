@@ -45,7 +45,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v184-dividir-por-nutriente";
+const APP_VERSION = "build-2026-11-15-v185-estoque-compacto";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5987,6 +5987,7 @@ function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos,
     const estoque = calcularEstoque(compras, adubacoes, defensivos, despesas, talhoes, agendamentos);
     const [categoriaFiltroEstoque, setCategoriaFiltroEstoque] = useState("todas");
     const [zerando, setZerando] = useState(null);
+    const [estoqueAbertos, setEstoqueAbertos] = useState({});
     const [dataDe, setDataDe] = useState("");
     const [dataAte, setDataAte] = useState("");
     const estoqueFiltrado = categoriaFiltroEstoque === "todas" ? estoque : estoque.filter((i) => i.categoria === categoriaFiltroEstoque);
@@ -6050,24 +6051,30 @@ function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos,
                     const pctLivre = i.comprado > 0 ? Math.max(0, Math.min(100, ((i.saldo - reservadoEfetivo) / i.comprado) * 100)) : 0;
                     const pctReservado = i.comprado > 0 ? Math.max(0, Math.min(100, (reservadoEfetivo / i.comprado) * 100)) : 0;
                     const faltante = i.reservado - i.saldo;
-                    return React.createElement("div", { key: i.produto, className: "bg-white rounded-2xl shadow-sm p-3" },
-                        React.createElement("div", { className: "flex items-center justify-between gap-2" },
-                            React.createElement("span", { className: "font-semibold text-stone-800 text-sm" }, i.produto),
-                            React.createElement("span", { className: "text-sm font-bold shrink-0", style: { color: cor } },
-                                fmtBR(Math.max(0, i.saldo), 1), " ", i.unidade)),
-                        React.createElement("div", { className: "w-full h-1.5 bg-stone-100 rounded-full mt-2 overflow-hidden flex" },
-                            React.createElement("div", { className: "h-full", style: { width: pctLivre + "%", backgroundColor: cor } }),
-                            i.reservado > 0 && React.createElement("div", { className: "h-full opacity-40", style: { width: pctReservado + "%", backgroundColor: cor } })),
-                        React.createElement("p", { className: "text-[11px] text-stone-400 mt-1.5" },
-                            "Comprado ", fmtBR(i.comprado, 1), " ", i.unidade,
-                            " \u00B7 aplicado ", fmtBR(i.aplicado, 1), " ", i.unidade,
-                            i.categoria ? " \u00B7 " + i.categoria : ""),
-                        i.reservado > 0 && React.createElement("p", { className: "text-[11px] mt-0.5", style: { color: faltante > 0.001 ? "#a8442f" : "#8a8577" } },
-                            fmtBR(i.reservado, 1), " ", i.unidade, " reservado p/ agendamentos pendentes",
-                            faltante > 0.001 ? (" \u2014 falta " + fmtBR(faltante, 1) + " " + i.unidade) : ""),
-                        st === "acabou" && React.createElement("p", { className: "text-[11px] font-semibold text-[#a8442f] mt-0.5" }, "Estoque zerado \u2014 compre mais antes da pr\u00F3xima aplica\u00E7\u00E3o"),
-                        st === "baixo" && React.createElement("p", { className: "text-[11px] font-semibold text-[#c98a2c] mt-0.5" }, "Estoque baixo"),
-                        i.saldo > 0.001 && React.createElement("button", { type: "button", onClick: () => setZerando(i), className: "mt-2 text-xs font-semibold text-[#a8442f] border border-[#e0b3a8] rounded-lg px-3 py-1.5 active:bg-[#fbeeea]" }, "Zerar estoque"));
+                    const aberto = !!estoqueAbertos[i.produto];
+                    const aviso = st === "acabou" ? "acabou" : st === "baixo" ? "baixo" : faltante > 0.001 ? "falta p/ agendado" : "";
+                    return React.createElement("div", { key: i.produto, className: "bg-white rounded-xl shadow-sm overflow-hidden" },
+                        React.createElement("button", { type: "button", onClick: () => setEstoqueAbertos((prev) => ({ ...prev, [i.produto]: !prev[i.produto] })), className: "w-full flex items-center gap-2 px-3 py-2.5 text-left active:bg-stone-50" },
+                            React.createElement("span", { className: "w-2.5 h-2.5 rounded-full shrink-0", style: { backgroundColor: cor } }),
+                            React.createElement("span", { className: "flex-1 min-w-0" },
+                                React.createElement("span", { className: "block font-semibold text-stone-800 text-sm truncate" }, i.produto),
+                                aviso && React.createElement("span", { className: "block text-[10px] font-semibold", style: { color: cor } }, aviso)),
+                            React.createElement("span", { className: "text-sm font-bold shrink-0", style: { color: cor } }, fmtBR(Math.max(0, i.saldo), 1), " ", i.unidade),
+                            React.createElement("span", { className: "text-stone-400 text-xs shrink-0 w-4 text-center" }, aberto ? "\u25B2" : "\u25BC")),
+                        aberto && React.createElement("div", { className: "px-3 pb-3 border-t border-stone-100" },
+                            React.createElement("div", { className: "w-full h-1.5 bg-stone-100 rounded-full mt-2.5 overflow-hidden flex" },
+                                React.createElement("div", { className: "h-full", style: { width: pctLivre + "%", backgroundColor: cor } }),
+                                i.reservado > 0 && React.createElement("div", { className: "h-full opacity-40", style: { width: pctReservado + "%", backgroundColor: cor } })),
+                            React.createElement("p", { className: "text-[11px] text-stone-500 mt-1.5" },
+                                "Comprado ", fmtBR(i.comprado, 1), " ", i.unidade,
+                                " \u00B7 aplicado ", fmtBR(i.aplicado, 1), " ", i.unidade,
+                                i.categoria ? " \u00B7 " + i.categoria : ""),
+                            i.reservado > 0 && React.createElement("p", { className: "text-[11px] mt-0.5", style: { color: faltante > 0.001 ? "#a8442f" : "#8a8577" } },
+                                fmtBR(i.reservado, 1), " ", i.unidade, " reservado p/ agendamentos pendentes",
+                                faltante > 0.001 ? (" \u2014 falta " + fmtBR(faltante, 1) + " " + i.unidade) : ""),
+                            st === "acabou" && React.createElement("p", { className: "text-[11px] font-semibold text-[#a8442f] mt-0.5" }, "Estoque zerado \u2014 compre mais antes da pr\u00F3xima aplica\u00E7\u00E3o"),
+                            st === "baixo" && React.createElement("p", { className: "text-[11px] font-semibold text-[#c98a2c] mt-0.5" }, "Estoque baixo"),
+                            i.saldo > 0.001 && React.createElement("button", { type: "button", onClick: () => setZerando(i), className: "mt-2 text-xs font-semibold text-[#a8442f] border border-[#e0b3a8] rounded-lg px-3 py-1.5 active:bg-[#fbeeea]" }, "Zerar estoque")));
                 }),
                 React.createElement("p", { className: "text-xs text-stone-400 px-1 mt-2" }, "O saldo \u00E9 o total comprado menos o total j\u00E1 aplicado nos talh\u00F5es. S\u00F3 fica certo se todas as aplica\u00E7\u00F5es forem registradas. Defensivos aplicados em dose por calda (mL/L) n\u00E3o entram na conta, porque n\u00E3o d\u00E1 pra saber o total sem o volume aplicado."))
             ) : aba === "financeiro" ? (React.createElement(React.Fragment, null,
