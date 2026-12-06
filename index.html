@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v193-aviso-10s";
+const APP_VERSION = "build-2026-11-15-v194-dolar";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7385,10 +7385,59 @@ function ResumoLavouraCard({ talhoes }) {
 }
 /* Faixa chamativa no topo da tela inicial: preço do café caindo (vermelho) ou subindo (verde).
    Usa o último preço guardado neste aparelho; toque abre a aba Preço. */
+/* Dólar: busca a cotação (AwesomeAPI, com reserva) e guarda no aparelho; avisa quem estiver na tela */
+function lerDolar() { try { return JSON.parse(localStorage.getItem(STORAGE_PREFIX + "dolar_cache") || "null"); } catch (e) { return null; } }
+async function buscarDolar(forcar) {
+    const c = lerDolar();
+    if (!forcar && c && Date.now() - c.ts < 10 * 60 * 1000) return c;
+    let novo = null;
+    try {
+        const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch("https://economia.awesomeapi.com.br/json/last/USD-BRL", { signal: ctrl.signal, cache: "no-store" });
+        clearTimeout(tm);
+        const j = await r.json(); const d = j && j.USDBRL;
+        if (d && Number(d.bid) > 0) novo = { bid: Number(d.bid), varBid: Number(d.varBid) || 0, pct: Number(d.pctChange) || 0, alta: Number(d.high) || null, baixa: Number(d.low) || null, ts: Date.now(), hora: d.create_date || "" };
+    } catch (e) { }
+    if (!novo) {
+        try {
+            const r = await fetch("https://api.frankfurter.app/latest?from=USD&to=BRL", { cache: "no-store" });
+            const j = await r.json();
+            if (j && j.rates && j.rates.BRL > 0) novo = { bid: Number(j.rates.BRL), varBid: 0, pct: 0, ts: Date.now(), hora: j.date || "" };
+        } catch (e) { }
+    }
+    if (novo) { try { localStorage.setItem(STORAGE_PREFIX + "dolar_cache", JSON.stringify(novo)); window.dispatchEvent(new Event("nc-dolar")); } catch (e) { } return novo; }
+    return c;
+}
+function DolarCard() {
+    const [d, setD] = useState(lerDolar);
+    const [carregando, setCarregando] = useState(false);
+    const atualizar = async (f) => { setCarregando(true); const r = await buscarDolar(f); if (r) setD(r); setCarregando(false); };
+    useEffect(() => { atualizar(false); const t = setInterval(() => atualizar(false), 5 * 60 * 1000); return () => clearInterval(t); }, []);
+    const f2 = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const subiu = d && d.varBid > 0, caiu = d && d.varBid < 0;
+    return React.createElement("div", { className: "bg-white rounded-2xl shadow p-4 mb-3 border border-gray-100" },
+        React.createElement("div", { className: "flex items-center justify-between" },
+            React.createElement("p", { className: "font-bold text-gray-800" }, "\uD83D\uDCB5 D\u00F3lar hoje"),
+            React.createElement("button", { type: "button", onClick: () => atualizar(true), className: "text-xs font-semibold text-green-800 bg-green-50 rounded-full px-3 py-1 active:opacity-70" }, carregando ? "Atualizando..." : "Atualizar")),
+        d ? React.createElement("div", { className: "mt-2 flex items-end justify-between" },
+            React.createElement("p", { className: "text-3xl font-extrabold text-gray-900" }, "R$ " + f2(d.bid)),
+            (subiu || caiu) && React.createElement("p", { className: "text-sm font-bold text-right " + (subiu ? "text-green-700" : "text-red-600") }, (subiu ? "\u25B2 " : "\u25BC ") + "R$ " + f2(Math.abs(d.varBid)), React.createElement("span", { className: "block text-xs font-semibold" }, (d.pct > 0 ? "+" : "") + f2(d.pct) + "%"))) :
+            React.createElement("p", { className: "text-sm text-gray-500 mt-2" }, carregando ? "Buscando cota\u00E7\u00E3o..." : "N\u00E3o foi poss\u00EDvel buscar o d\u00F3lar agora. Confira a internet e toque em Atualizar."),
+        d && d.alta && React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "M\u00E1xima R$ " + f2(d.alta) + " \u00B7 M\u00EDnima R$ " + f2(d.baixa)),
+        React.createElement("p", { className: "text-[11px] text-gray-400 mt-1" }, "Cota\u00E7\u00E3o comercial em tempo quase real (varia durante o dia)."));
+}
 function AvisoPrecoCafe({ talhoes, onAbrir }) {
     const ler = () => { try { return JSON.parse(localStorage.getItem(STORAGE_PREFIX + "cotacao_cache") || "null"); } catch (e) { return null; } };
     const [cot, setCot] = useState(ler);
     const [idx, setIdx] = useState(0);
+    const [dol, setDol] = useState(lerDolar);
+    useEffect(() => {
+        const ad = () => setDol(lerDolar());
+        window.addEventListener("nc-dolar", ad);
+        buscarDolar(false);
+        const t = setInterval(() => buscarDolar(false), 10 * 60 * 1000);
+        return () => { window.removeEventListener("nc-dolar", ad); clearInterval(t); };
+    }, []);
     useEffect(() => {
         const atualizar = () => setCot(ler());
         window.addEventListener("nc-cotacao", atualizar);
@@ -7403,6 +7452,7 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
         { id: "br", curto: "Arábica rio", nome: "Arábica bebida rio", atual: cot && cot.br, ant: cot && cot.anterior && cot.anterior.br },
     ];
     if (soArabica) todas.push(todas.shift());
+    if (dol && dol.varBid) todas.push({ id: "dolar", curto: "d\u00F3lar", nome: "D\u00F3lar", atual: dol.bid, ant: dol.bid - dol.varBid, dolar: true });
     const itens = todas.filter((v) => v.atual != null && v.ant != null && v.atual !== v.ant);
     const n = itens.length;
     useEffect(() => {
@@ -7419,7 +7469,7 @@ function AvisoPrecoCafe({ talhoes, onAbrir }) {
         React.createElement("div", { key: it.id, className: "flex items-center gap-3", style: { animation: "ncFade .4s ease" } },
             React.createElement("span", { className: "text-3xl leading-none" }, caiu ? "📉" : "📈"),
             React.createElement("div", { className: "flex-1 min-w-0" },
-                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, "Preço do café " + it.curto),
+                React.createElement("p", { className: "text-sm font-extrabold uppercase tracking-wide" }, (it.dolar ? "Preço do dólar" : "Preço do café " + it.curto)),
                 React.createElement("p", { className: "text-xs opacity-95 mt-0.5 whitespace-nowrap" }, it.nome + ": " + f(it.atual)),
                 React.createElement("p", { className: "text-xs font-bold mt-0.5 whitespace-nowrap" }, (caiu ? "Caiu " : "Subiu ") + f(dif) + " no último dia")),
             React.createElement("span", { className: "text-xl font-bold shrink-0" }, "›")),
@@ -8930,6 +8980,7 @@ function App() {
                 aba === "lavoura" && permissaoNotificacao === "default" && (React.createElement("button", { onClick: pedirPermissaoNotificacao, className: "w-full flex items-center justify-center gap-2 border border-dashed border-[#9fb08f] text-[#33422e] rounded-xl py-2.5 text-xs font-semibold" },
                     React.createElement(Icon, { name: "alert", size: 14 }),
                     " Ativar avisos de atraso neste aparelho")),
+                aba === "cafe" && React.createElement(DolarCard, null),
                 aba === "cafe" && React.createElement(CotacaoCard, null),
                 aba === "tempo" && React.createElement(React.Fragment, null, React.createElement(PrevisaoTempoCard, null), React.createElement("div", { className: "mt-3" }, React.createElement(CartaoChuva, null))),
                 aba === "inicio" && talhoes.length > 0 && React.createElement(ResumoLavouraCard, { talhoes: talhoes }),
