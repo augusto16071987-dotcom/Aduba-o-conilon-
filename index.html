@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v197-redividir-rateio";
+const APP_VERSION = "build-2026-11-15-v202-tabela-e-meses-foco";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -196,6 +196,16 @@ const COR = {
    análise foliar e orientação de um agrônomo.
 ------------------------------------------------------------------*/
 const TABELAS = {
+    incaper_fertirrig: {
+        id: "incaper_fertirrig",
+        nome: "Incaper \u2014 Fertirriga\u00E7\u00E3o (planilha)",
+        resumo: "Planilha de fertirriga\u00E7\u00E3o do Caf\u00E9 Conilon: N, P\u2082O\u2085, K\u2082O, Ca, Mg, S e micros pela an\u00E1lise de solo (usa mat\u00E9ria org\u00E2nica)",
+        culturas: ["cafe_conilon"],
+        fonte: "Planilha de Fertirriga\u00E7\u00E3o do Caf\u00E9 Conilon (Incaper/Senar, Edimar Celin, 15/09/2023). Equa\u00E7\u00F5es: N = 226,417 + 2,465\u00D7prod \u2212 10,975\u00D7MO; P\u2082O\u2085 = 189 + 0,537\u00D7prod \u2212 8,26\u00D7P \u2212 2,1\u00D7P-rem \u2212 2\u00D7MO; K\u2082O = 236,47 + 2,381\u00D7prod \u2212 1,21\u00D7K \u2212 3\u00D7MO (MO limitada a 10%). ",
+        metodoPlanilha: true,
+        temP: true,
+        temMicro: true,
+    },
     procafe: {
         id: "procafe",
         nome: "Fundação Procafé",
@@ -375,6 +385,42 @@ function calcularRecomendacao(talhao, analise, tabelasDisponiveis) {
     const tabelas = tabelasDisponiveis || TABELAS;
     const tabela = tabelas[talhao.tabela] || tabelas.procafe || TABELAS.procafe;
     const area = Number(talhao.area) || 0;
+    if (tabela.metodoPlanilha) {
+        // Método da Planilha de Fertirrigação (Incaper/Senar). Doses em kg/ha/ano.
+        const sc = Number(talhao.produtividade) || 0;
+        if (analise.mo == null || !isFinite(Number(analise.mo))) {
+            return { erroDados: true, tabela, faltando: "mat\u00E9ria org\u00E2nica (MO, em %)" };
+        }
+        const mo = Math.min(Number(analise.mo), 10);
+        const pRem = Number(analise.pRem) || 0;
+        // análise foliar de N (se informada): <3,2 = 100%; 3,2–4,2 = 50%; >4,2 = 0
+        let fN = 1, notaFoliar = "";
+        if (analise.nFoliar != null && isFinite(Number(analise.nFoliar))) {
+            const nf = Number(analise.nFoliar);
+            fN = nf < 3.2 ? 1 : (nf < 4.2 ? 0.5 : 0);
+            notaFoliar = fN === 1 ? "N foliar abaixo do limite: 100% da dose" : (fN === 0.5 ? "N foliar entre 3,2 e 4,2: 50% da dose de N" : "N foliar acima de 4,2: dose de N zerada");
+        }
+        const pos = (x) => (x > 0 ? x : 0);
+        const n = pos(226.417 + 2.465 * sc - 10.975 * mo) * fN;
+        const p2o5 = pos(189 + 0.537 * sc - 8.26 * Number(analise.p) - 2.1 * pRem - mo * 2);
+        const k2o = pos(236.47 + 2.381 * sc - 1.21 * Number(analise.k) - mo * 3);
+        const faixa = (v, cortes, doses) => { for (let i = 0; i < cortes.length; i++) if (v < cortes[i]) return doses[i]; return 0; };
+        const ca = analise.ca != null ? faixa(Number(analise.ca), [2, 3, 4], [100, 75, 50]) : null;
+        const mg = analise.mg != null ? faixa(Number(analise.mg), [0.4, 0.8, 1.2], [80, 50, 30]) : null;
+        const zn = analise.zn != null ? faixa(Number(analise.zn), [2, 4, 6], [3, 2, 1]) : null;
+        const b = analise.b != null ? faixa(Number(analise.b), [0.3, 0.6, 1], [3, 2, 1]) : null;
+        const cu = analise.cu != null ? faixa(Number(analise.cu), [0.5, 1, 2], [3, 2, 1]) : null;
+        const mn = analise.mn != null ? faixa(Number(analise.mn), [5, 10, 15], [15, 10, 5]) : null;
+        const sS = analise.sBaixo ? 40 : 0;
+        const mul = (v) => (v != null ? v * area : null);
+        return {
+            tabela,
+            notaFoliar,
+            classes: { produtividade: sc === 0 ? "0 (em forma\u00E7\u00E3o)" : fmtBR(sc, 0), k: "pela equa\u00E7\u00E3o", p: null },
+            porHa: { n, p2o5, k2o, ca, mg, zn, cu, mn, b, s: sS },
+            total: { n: n * area, p2o5: p2o5 * area, k2o: k2o * area, ca: mul(ca), mg: mul(mg), zn: mul(zn), cu: mul(cu), mn: mul(mn), b: mul(b), s: sS * area },
+        };
+    }
     if (tabela.customizada) {
         const sc = Number(talhao.produtividade) || 0;
         const bandas = tabela.bandas || [];
@@ -626,7 +672,7 @@ function faltaDoCiclo(talhao, analisesDoTalhao, adubacoesDoTalhao, agendamentosD
     const ultima = [...(analisesDoTalhao || [])].sort((a, b) => (a.data < b.data ? 1 : -1))[0];
     if (!ultima) return { ok: false, motivo: "sem_analise" };
     const r = calcularRecomendacao(talhao, ultima, tabelas);
-    if (!r || r.erroExtrator || !r.total) return { ok: false, motivo: "sem_recomendacao" };
+    if (!r || r.erroExtrator || r.erroDados || !r.total) return { ok: false, motivo: "sem_recomendacao" };
     const area = Number(talhao.area) || 0, plantas = Number(talhao.numPlantas) || 0;
     const aplicado = calcularAplicado(noCiclo(adubacoesDoTalhao, talhao, ano), area, plantas);
     const previsto = calcularPrevisto(noCiclo(agendamentosDoTalhao, talhao, ano), area, plantas);
@@ -2630,7 +2676,16 @@ function TalhaoForm({ onSave, onClose, initial, tabelas }) {
             initial ? "Salvar alterações" : "Salvar talhão")));
 }
 /* ---- Formulário: nova análise de solo ---- */
-function AnaliseForm({ onSave, onClose, initial }) {
+/* Meses de foco: meses marcados pesam o dobro na divisão das aplicações sugeridas. */
+const MESES_ABREV = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+function pesosPorMes(datas, mesesFoco) {
+    const foco = (mesesFoco || []).map(Number);
+    if (!foco.length || !datas || datas.length < 2) return (datas || []).map(() => 1);
+    const w = datas.map((d) => (foco.includes(Number(String(d).slice(5, 7))) ? 2 : 1));
+    const media = w.reduce((a, x) => a + x, 0) / w.length;
+    return w.map((x) => x / media);
+}
+function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual, tabelasLista, mesesFocoAtual }) {
     const [data, setData] = useState(initial ? initial.data : new Date().toISOString().slice(0, 10));
     const [extrator, setExtrator] = useState(initial ? (initial.extrator || "mehlich1") : "mehlich1");
     const [p, setP] = useState(initial ? String(initial.p) : "");
@@ -2648,12 +2703,16 @@ function AnaliseForm({ onSave, onClose, initial }) {
     const [vAtual, setVAtual] = useState(initial && initial.vAtual != null ? String(initial.vAtual) : "");
     const [sBaixo, setSBaixo] = useState(initial ? !!initial.sBaixo : false);
     const [obs, setObs] = useState(initial ? initial.obs || "" : "");
+    const [tabelaSel, setTabelaSel] = useState(initial && initial.tabela ? initial.tabela : (tabelaAtual || ""));
+    const [mesesFoco, setMesesFoco] = useState(initial && Array.isArray(initial.mesesFoco) ? initial.mesesFoco : (mesesFocoAtual || []));
+    const alternarMes = (m) => setMesesFoco((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)));
+    const [prod, setProd] = useState(() => { const v = initial && initial.produtividadePrevista != null ? initial.produtividadePrevista : produtividadeAtual; return v != null && v !== "" ? String(v) : ""; });
     const [importando, setImportando] = useState(false);
     const [mensagemImport, setMensagemImport] = useState("");
     const [amostrasDetectadas, setAmostrasDetectadas] = useState(null);
     const [textoPdfPendente, setTextoPdfPendente] = useState(null);
     const pdfInputRef = useRef(null);
-    const valido = data && p !== "" && k !== "";
+    const valido = data && p !== "" && k !== "" && prod !== "";
 
     const [textoExtraidoDebug, setTextoExtraidoDebug] = useState("");
     const [mostrarTextoDebug, setMostrarTextoDebug] = useState(false);
@@ -2754,10 +2813,22 @@ function AnaliseForm({ onSave, onClose, initial }) {
         React.createElement("label", { className: "flex items-center gap-2 mb-3 mt-1 text-sm text-stone-700" },
             React.createElement("input", { type: "checkbox", checked: sBaixo, onChange: (e) => setSBaixo(e.target.checked), className: "w-4 h-4 accent-[#33422e]" }),
             "Teor de enxofre (S) baixo no laudo"),
+        React.createElement(Field, { label: "Produtividade esperada para este ano (sc/ha)" },
+            React.createElement(NumInput, { placeholder: "Ex: 0 (em forma\u00E7\u00E3o) ou 45", value: prod, onChange: (e) => setProd(e.target.value) })),
+        prod !== "" && React.createElement("p", { className: "text-xs font-semibold -mt-2 mb-1 " + (Number(prod) === 0 ? "text-[#8a6100]" : "text-[#33422e]") }, Number(prod) === 0 ? "\uD83C\uDF31 Lavoura em forma\u00E7\u00E3o (ainda sem colheita)" : "\u2615 Lavoura em produ\u00E7\u00E3o"),
+        React.createElement("p", { className: "text-[11px] text-stone-400 mb-3" }, "0 = lavoura em forma\u00E7\u00E3o. Acima de 0 = em produ\u00E7\u00E3o. Ao salvar, o setor passa a usar este valor (se esta for a an\u00E1lise mais recente)."),
+        tabelasLista && tabelasLista.length > 0 && React.createElement(Field, { label: "Tabela de recomenda\u00E7\u00E3o para este per\u00EDodo" },
+            React.createElement("select", { className: inputCls, value: tabelaSel, onChange: (e) => setTabelaSel(e.target.value) },
+                tabelasLista.map((t) => React.createElement("option", { key: t.id, value: t.id }, t.nome))),
+            React.createElement("p", { className: "text-[11px] text-stone-400 mt-1" }, "Ao salvar, o setor passa a usar esta tabela.")),
+        React.createElement(Field, { label: "Meses para focar mais a aduba\u00E7\u00E3o (opcional)" },
+            React.createElement("div", { className: "grid grid-cols-6 gap-1.5" }, MESES_ABREV.map((nm, i) => React.createElement("button", { key: i, type: "button", onClick: () => alternarMes(i + 1), className: "py-1.5 rounded-lg text-xs font-semibold border " + (mesesFoco.includes(i + 1) ? "bg-[#33422e] text-white border-[#33422e]" : "bg-white text-stone-600 border-stone-300") }, nm))),
+            React.createElement("p", { className: "text-[11px] text-stone-400 mt-1" }, "No agendamento, os meses marcados recebem o dobro de dose na sugest\u00E3o (o total do ano n\u00E3o muda). Sem nenhum marcado, divide igual.")),
         React.createElement(Field, { label: "Observa\u00E7\u00F5es" },
             React.createElement("textarea", { className: inputCls, rows: 2, placeholder: "Alguma anota\u00E7\u00E3o extra (opcional)", value: obs, onChange: (e) => setObs(e.target.value) })),
         React.createElement(PrimaryBtn, { disabled: !valido, onClick: () => onSave({
-                id: initial ? initial.id : uid(), data, extrator, p: Number(p), k: Number(k),
+                tabela: tabelaSel || null, mesesFoco,
+                id: initial ? initial.id : uid(), data, extrator, p: Number(p), k: Number(k), produtividadePrevista: Number(prod),
                 nFoliar: nFoliar !== "" ? Number(nFoliar) : null,
                 ph: ph !== "" ? Number(ph) : null, ca: ca !== "" ? Number(ca) : null,
                 mg: mg !== "" ? Number(mg) : null, mo: mo !== "" ? Number(mo) : null,
@@ -2902,7 +2973,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         }
         return { ...it, infoPreco, custo, unidadeEfetiva };
     });
-    const conflitosMistura = conflitosDaMistura(itens.map((it) => it.produto));
+    const conflitosMistura = conflitosDaMistura(itens.map((it) => { const comp = {}; Object.keys(it.nutrientes || {}).forEach((k) => { if (it.nutrientes[k] !== "" && it.nutrientes[k] != null) comp[k] = Number(it.nutrientes[k]); }); return { nome: it.produto, comp }; }));
     const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
     const valido = data && itens.length > 0 && itens.every((it) => it.produto.trim() && it.quantidade) && (!aplicarVarios || talhoesSelecionados.length > 0) && !temBloqueioMistura;
     const montarNutrientesSalvos = (it) => {
@@ -4208,6 +4279,11 @@ function CartaoRecomendacao({ talhao, talhoes, analise, adubacoes, agendamentos,
             "Cadastre uma an\u00E1lise de solo para gerar a recomenda\u00E7\u00E3o de aduba\u00E7\u00E3o deste talh\u00E3o."));
     }
     const r = calcularRecomendacao(talhao, analise, tabelas);
+    if (r.erroDados) {
+        return (React.createElement("div", { className: "bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex gap-2" },
+            React.createElement(Icon, { name: "alert", size: 18, className: "shrink-0 mt-0.5" }),
+            React.createElement("span", null, "A tabela ", r.tabela.nome, " precisa de ", r.faltando, " na an\u00E1lise de solo. Edite a an\u00E1lise e preencha esse campo.")));
+    }
     if (r.erroExtrator) {
         const nomeExtrator = (x) => x === "resina" ? "Resina (Sistema IAC)" : "Mehlich-1";
         return (React.createElement("div", { className: "bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex gap-2" },
@@ -4237,6 +4313,9 @@ function CartaoRecomendacao({ talhao, talhoes, analise, adubacoes, agendamentos,
                 unidade,
                 " total"))));
     return (React.createElement("div", { className: "space-y-3" },
+        Number(talhao.produtividade) === 0 && (React.createElement("div", { className: "bg-[#fff6e0] border border-[#e0a800] rounded-xl p-3 text-xs text-[#8a6100] flex gap-2" },
+            React.createElement("span", { className: "shrink-0" }, "\uD83C\uDF31"),
+            React.createElement("span", null, React.createElement("b", null, "Lavoura em forma\u00E7\u00E3o (0 sc/ha). "), "As tabelas deste app s\u00E3o para lavoura em produ\u00E7\u00E3o: com 0 sc/ha elas usam a menor faixa de produtividade. Confirme a dose com seu t\u00E9cnico ou agr\u00F4nomo. Quando a lavoura entrar em produ\u00E7\u00E3o, informe a produtividade esperada na pr\u00F3xima an\u00E1lise de solo."))),
         r.tabela.formula && Number(talhao.produtividade) > 70 && (React.createElement("div", { className: "bg-[#fdf0e6] border border-[#f0d5c4] rounded-xl p-3 text-xs text-[#8a3a29] flex gap-2" },
             React.createElement(Icon, { name: "alert", size: 15, className: "shrink-0 mt-0.5" }),
             "Produtividade acima de 70 sc/ha \u2014 como a f\u00F3rmula da Procaf\u00E9 \u00E9 linear (sem teto por faixa, diferente da Embrapa/Incaper), os totais abaixo podem ficar bem altos. Compare com a INCAPER-ES antes de aplicar.")),
@@ -4246,18 +4325,24 @@ function CartaoRecomendacao({ talhao, talhoes, analise, adubacoes, agendamentos,
                 React.createElement("p", { className: "text-white text-xs mt-0.5" },
                     "Produtividade: ",
                     r.classes.produtividade,
-                    " sc/ha \u00B7 Classe K: ",
-                    r.classes.k,
+                    " sc/ha",
+                    r.tabela.metodoPlanilha ? "" : " \u00B7 Classe K: " + r.classes.k,
                     r.classes.p ? ` · Classe P: ${r.classes.p}` : "")),
             React.createElement("div", { className: "px-4 py-2" },
                 linha("Nitrogênio (N)", "kg", r.porHa.n, r.total.n),
                 r.tabela.temP ? (linha("Fósforo (P₂O₅)", "kg", r.porHa.p2o5, r.total.p2o5)) : (React.createElement("div", { className: "py-2 text-xs text-stone-400 border-b border-stone-100" }, "Esta tabela n\u00E3o estima P\u2082O\u2085 \u2014 use uma an\u00E1lise de solo espec\u00EDfica ou troque para a tabela Embrapa.")),
                 linha("Potássio (K₂O)", "kg", r.porHa.k2o, r.total.k2o),
+                r.tabela.metodoPlanilha && r.porHa.ca != null && linha("C\u00E1lcio (Ca)", "kg", r.porHa.ca, r.total.ca),
+                r.tabela.metodoPlanilha && r.porHa.mg != null && linha("Magn\u00E9sio (Mg)", "kg", r.porHa.mg, r.total.mg),
                 linhaMicro("Zinco (Zn)", analise.zn, r.porHa.zn, r.total.zn),
                 linhaMicro("Cobre (Cu)", analise.cu, r.porHa.cu, r.total.cu),
                 linhaMicro("Manganês (Mn)", analise.mn, r.porHa.mn, r.total.mn),
                 linhaMicro("Boro (B)", analise.b, r.porHa.b, r.total.b),
                 r.porHa.s > 0 && linha("Enxofre (S) — dose mínima", "kg", r.porHa.s, r.total.s)),
+            r.tabela.metodoPlanilha && React.createElement("div", { className: "bg-[#eef3ea] px-4 py-3 text-xs text-[#33422e] leading-relaxed border-t border-stone-200" },
+                "Doses anuais (kg/ha/ano) pelo m\u00E9todo da planilha de fertirriga\u00E7\u00E3o. ",
+                r.notaFoliar ? r.notaFoliar + ". " : "Sem an\u00E1lise foliar informada: dose cheia (100%). ",
+                "P remanescente n\u00E3o informado: considerado 0. Enxofre: 40 kg/ha s\u00F3 se a an\u00E1lise estiver marcada com S baixo."),
             React.createElement("div", { className: "bg-stone-50 px-4 py-3 text-xs text-stone-500 leading-relaxed border-t border-stone-200" },
                 "Parcelamento sugerido: N e K\u2082O em 3 parcelas (40% no in\u00EDcio das chuvas + 30% + 30%, a cada 50\u201360 dias); P\u2082O\u2085, quando dispon\u00EDvel, em 2 parcelas iguais, junto \u00E0s duas primeiras. Fonte: ",
                 r.tabela.fonte,
@@ -4433,8 +4518,7 @@ function TalhaoDetail({ talhao, talhoes, analises, adubacoes, agendamentos, ocor
                 React.createElement("span", null, TEXTURA_LABEL[talhao.textura]),
                 React.createElement("span", { className: "capitalize" }, talhao.sistema),
                 React.createElement("span", null,
-                    talhao.produtividade,
-                    " sc/ha")),
+                    Number(talhao.produtividade) === 0 ? "\uD83C\uDF31 Em forma\u00E7\u00E3o" : talhao.produtividade + " sc/ha")),
             talhao.modoArea === "espacamento" && (React.createElement("p", { className: "text-[#a9b89e] text-xs mt-1" },
                 talhao.entrelinha,
                 "m x ",
@@ -4563,8 +4647,8 @@ function TalhaoDetail({ talhao, talhoes, analises, adubacoes, agendamentos, ocor
                     d.obs && despesasExpandidas[d.id] && React.createElement("p", { className: "text-xs text-stone-400 italic mt-1" }, d.obs)))))),
             tab !== "recomendacao" && (React.createElement(BotaoExcluirTalhao, { talhao, onDeleteTalhao }))),
         showFimCiclo && (React.createElement(FimCicloModal, { talhao: talhao, talhoes: talhoes, ano: tab === "recomendacao" ? anoFaixaRec : anoSelecionado, onClose: () => setShowFimCiclo(false), onSalvar: (ids, ano, dataISO) => { onSalvarFimCiclo(ids, ano, dataISO); setShowFimCiclo(false); } })),
-        showAnaliseForm && (React.createElement(AnaliseForm, { onClose: () => setShowAnaliseForm(false), onSave: (a) => { onAddAnalise(talhao.id, a); setShowAnaliseForm(false); } })),
-        editAnalise && (React.createElement(AnaliseForm, { initial: editAnalise, onClose: () => setEditAnalise(null), onSave: (a) => { onUpdateAnalise(a); setEditAnalise(null); } })),
+        showAnaliseForm && (React.createElement(AnaliseForm, { produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], tabelaAtual: talhao.tabela, onClose: () => setShowAnaliseForm(false), onSave: (a) => { onAddAnalise(talhao.id, a); setShowAnaliseForm(false); } })),
+        editAnalise && (React.createElement(AnaliseForm, { initial: editAnalise, produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], tabelaAtual: talhao.tabela, onClose: () => setEditAnalise(null), onSave: (a) => { onUpdateAnalise(a); setEditAnalise(null); } })),
         showAdubacaoForm && (React.createElement(AdubacaoForm, { compras: comprasGlobais, talhao: talhao, talhoes: talhoes, onClose: () => setShowAdubacaoForm(false), onSave: (a) => {
                 if (a.multiplos) { onAddAdubacaoEmLote(a.registros); }
                 else { onAddAdubacao(talhao.id, a); }
@@ -5052,7 +5136,7 @@ function CalculadorasScreen({ talhoes, onBack }) {
 const QUIMICA_NOMES = {
     ureia: "Ureia", nitrato_amonio: "Nitrato de amônio", sulfato_amonio: "Sulfato de amônio", nitrato_calcio: "Nitrato de cálcio",
     nitrato_potassio: "Nitrato de potássio", kcl: "Cloreto de potássio", sulfato_potassio: "Sulfato de potássio", fosfato_amonio: "Fosfato de amônio (MAP/DAP)",
-    micro_sulfato: "Micro em sulfato (Zn, Cu, Mn, Fe)", micro_quelato: "Micro quelatizado (Zn, Cu, Mn, Fe)", sulfato_magnesio: "Sulfato de magnésio", ac_sulfurico: "Ácido sulfúrico"
+    micro_sulfato: "Micro em sulfato (Zn, Cu, Mn, Fe)", micro_quelato: "Micro quelatizado (Zn, Cu, Mn, Fe)", sulfato_magnesio: "Sulfato de magnésio", ac_sulfurico: "Ácido sulfúrico", ac_fosforico: "Ácido fosfórico", ac_nitrico: "Ácido nítrico"
 };
 const QUIMICA_PARES = [
     ["nitrato_calcio", "sulfato_amonio", "v"], ["nitrato_calcio", "sulfato_potassio", "v"], ["nitrato_calcio", "fosfato_amonio", "v"],
@@ -5060,10 +5144,37 @@ const QUIMICA_PARES = [
     ["fosfato_amonio", "micro_sulfato", "v"], ["fosfato_amonio", "sulfato_magnesio", "v"],
     ["sulfato_potassio", "sulfato_amonio", "c"], ["sulfato_potassio", "kcl", "c"], ["sulfato_potassio", "micro_sulfato", "c"],
     ["sulfato_potassio", "sulfato_magnesio", "c"], ["sulfato_potassio", "ac_sulfurico", "c"],
-    ["nitrato_calcio", "micro_quelato", "c"], ["fosfato_amonio", "micro_quelato", "c"]
+    ["nitrato_calcio", "micro_quelato", "c"], ["fosfato_amonio", "micro_quelato", "c"],
+    ["ac_fosforico", "micro_quelato", "v"], ["ac_fosforico", "micro_sulfato", "c"], ["ac_nitrico", "micro_sulfato", "v"]
 ];
 function semAcentoMin(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
-function classificarQuimica(nome) {
+/* Reconhece o produto pela composição (% de nutrientes) quando o nome não ajuda.
+   comp = { n, p2o5, k2o, s, mg, zn, cu, mn, b } em %. Só classifica casos bem característicos. */
+function classificarPorComposicao(comp) {
+    if (!comp) return null;
+    const g = (k) => { const v = Number(comp[k]); return isFinite(v) && v > 0 ? v : 0; };
+    const n = g("n"), P = g("p2o5"), K = g("k2o"), S = g("s"), mg = g("mg"), zn = g("zn"), cu = g("cu"), mn = g("mn"), b = g("b");
+    const micro = zn + cu + mn;
+    const entre = (v, a, c) => v >= a && v <= c;
+    if (micro > 0 && S >= 5 && n === 0 && P === 0 && K === 0) return "micro_sulfato";
+    if (mg >= 7 && S >= 10 && n === 0 && P === 0 && K === 0 && micro === 0) return "sulfato_magnesio";
+    if (K > 0 && n === 0 && P === 0 && S === 0 && entre(K, 55, 62)) return "kcl";
+    if (K > 0 && n === 0 && P === 0 && S >= 12 && entre(K, 45, 53)) return "sulfato_potassio";
+    if (n > 0 && K > 0 && P === 0 && S === 0 && entre(n, 11, 14) && entre(K, 42, 47)) return "nitrato_potassio";
+    if (n > 0 && P >= 40 && K === 0 && entre(n, 10, 19)) return "fosfato_amonio";
+    if (n > 0 && S >= 20 && entre(n, 18, 22) && P === 0 && K === 0 && mg === 0) return "sulfato_amonio";
+    if (n > 0 && P === 0 && K === 0 && S === 0 && mg === 0 && micro === 0 && b === 0) {
+        if (entre(n, 42, 47)) return "ureia";
+        if (entre(n, 30, 35)) return "nitrato_amonio";
+        if (entre(n, 14, 16)) return "nitrato_calcio"; // N ~15% sozinho (o cálcio não é cadastrado)
+    }
+    return null;
+}
+function classificarQuimica(nome, comp) {
+    const porNome = classificarPorNome(nome);
+    return porNome || classificarPorComposicao(comp);
+}
+function classificarPorNome(nome) {
     const n = semAcentoMin(nome);
     if (!n) return null;
     if (/quelato|edta/.test(n)) return "micro_quelato";
@@ -5078,6 +5189,8 @@ function classificarQuimica(nome) {
     if (/sulfato de magnesio|kieserita/.test(n)) return "sulfato_magnesio";
     if (/^(map|dap)\b|\bmap\b.*fosfato|fosfato (mono|di)amon/.test(n)) return "fosfato_amonio";
     if (/acido sulfurico/.test(n)) return "ac_sulfurico";
+    if (/acido fosforico/.test(n)) return "ac_fosforico";
+    if (/acido nitrico/.test(n)) return "ac_nitrico";
     if (/^ureia|^ur[eé]ia/.test(n)) return "ureia";
     return null;
 }
@@ -5089,16 +5202,20 @@ function nivelEntre(k1, k2) {
 /* nomes = produtos do formulário (todos na mesma calda); outros = [{nome, onde}] já agendados que se misturariam */
 function conflitosDaMistura(nomes, outros) {
     const out = [], visto = {};
-    const add = (a, b, onde) => {
-        const nv = nivelEntre(classificarQuimica(a), classificarQuimica(b));
+    // cada produto pode vir como texto (só o nome) ou { nome, comp } (nome + composição em %)
+    const nomeDe = (x) => (x && typeof x === "object" ? x.nome : x);
+    const compDe = (x) => (x && typeof x === "object" ? x.comp : null);
+    const add = (A, B, onde) => {
+        const a = nomeDe(A), b = nomeDe(B);
+        const nv = nivelEntre(classificarQuimica(a, compDe(A)), classificarQuimica(b, compDe(B)));
         if (!nv) return;
         const ch = [semAcentoMin(a), semAcentoMin(b)].sort().join("|") + "|" + (onde || "");
         if (visto[ch]) return; visto[ch] = 1;
         out.push({ a, b, nivel: nv, onde: onde || "" });
     };
-    const lista = (nomes || []).filter((x) => x && String(x).trim());
+    const lista = (nomes || []).filter((x) => x && String(nomeDe(x) || "").trim());
     for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) add(lista[i], lista[j], "");
-    lista.forEach((a) => (outros || []).forEach((o) => add(a, o.nome, o.onde)));
+    lista.forEach((a) => (outros || []).forEach((o) => add(a, { nome: o.nome, comp: o.comp }, o.onde)));
     return out;
 }
 function AvisoIncompatibilidade({ conflitos, bloqueia }) {
@@ -5218,9 +5335,11 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         const cobre = candidatos.map((c) => ({ nu: c, pct: Math.round(((doseHa * nApps * (Number(comp[c.key]) / 100)) / (faltaTot[c.key] / areaFaltas)) * 100) }));
         return { base, candidatos, doseHa, nApps, kgNuHa, faltaHa, fracao, cobre };
     };
+    const [usarFoco, setUsarFoco] = useState(true);
+    const focoAtivo = !initial && forma !== "defensivo" && todasDatas.length > 1 && talhoesAlvo.some((tid) => { const t = talhoes.find((x) => x.id === tid); return t && t.mesesFoco && t.mesesFoco.length > 0; });
     const checarMistura = temProduto && forma !== "defensivo";
-    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? (agendamentos || []).filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
-    const conflitosMistura = checarMistura ? conflitosDaMistura(itens.map((it) => it.produto), outrosNaCalda) : [];
+    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? (agendamentos || []).filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, comp: { n: a.n, p2o5: a.p2o5, k2o: a.k2o, s: a.s, mg: a.mg, zn: a.zn, cu: a.cu, mn: a.mn, b: a.b }, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
+    const conflitosMistura = checarMistura ? conflitosDaMistura(itens.map((it) => ({ nome: it.produto, comp: it.composicao })), outrosNaCalda) : [];
     const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
     const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0 && !temBloqueioMistura;
     const totalRegistros = talhoesAlvo.length * todasDatas.length * itens.length;
@@ -5372,6 +5491,11 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
             !initial && React.createElement("button", { type: "button", onClick: adicionarItem, className: "w-full flex items-center justify-center gap-1 border border-dashed border-[#c9a06c] text-[#8a6d3b] rounded-lg py-2 text-xs font-semibold mb-2" },
                 React.createElement(Icon, { name: "plus", size: 14 }),
                 " Adicionar outro produto na mesma calda"),
+            focoAtivo && React.createElement("div", { className: "bg-[#eef3e8] border border-[#c9d6bb] rounded-lg px-3 py-2 mb-2" },
+                React.createElement("label", { className: "flex items-start gap-2 text-xs text-[#33422e]" },
+                    React.createElement("input", { type: "checkbox", checked: usarFoco, onChange: (e) => setUsarFoco(e.target.checked), className: "mt-0.5" }),
+                    React.createElement("span", null, React.createElement("b", null, "Dar mais dose nos meses de foco do setor. "), "A quantidade digitada vale para a m\u00E9dia; os meses de foco recebem o dobro e os outros menos, mantendo o mesmo total.")),
+                usarFoco && (() => { const t0 = talhoes.find((x) => talhoesAlvo.includes(x.id) && x.mesesFoco && x.mesesFoco.length); const w = pesosPorMes(todasDatas, t0 ? t0.mesesFoco : []); return React.createElement("p", { className: "text-[11px] text-stone-600 mt-1" }, "Pesos por data: " + todasDatas.map((d, i) => MESES_ABREV[Number(String(d).slice(5, 7)) - 1] + " \u00D7" + fmtBR(w[i], 2)).join(" \u00B7 ")); })()),
             React.createElement(AvisoIncompatibilidade, { conflitos: conflitosMistura, bloqueia: true }),
             React.createElement("p", { className: "text-[11px] text-stone-400 -mt-1 mb-3" },
                 "Se informar a quantidade, o agendamento entra na previs\u00E3o (sombra) da barra de Meta x aplicado e reserva a quantidade no estoque, at\u00E9 voc\u00EA marcar como conclu\u00EDdo."))),
@@ -5384,9 +5508,13 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                 }
                 const registros = [];
                 talhoesAlvo.forEach((tid) => {
-                    todasDatas.forEach((d) => {
+                    const tFoco = (talhoes.find((x) => x.id === tid) || {}).mesesFoco;
+                    const pesos = (usarFoco && forma !== "defensivo") ? pesosPorMes(todasDatas, tFoco) : todasDatas.map(() => 1);
+                    todasDatas.forEach((d, di) => {
                         itens.forEach((it) => {
-                            registros.push({ talhaoId: tid, dados: { ...montarDadosItem(it, d), id: uid(), talhaoId: tid } });
+                            const dados = { ...montarDadosItem(it, d), id: uid(), talhaoId: tid };
+                            if (dados.quantidade != null && pesos[di] !== 1) dados.quantidade = Math.round(dados.quantidade * pesos[di] * 100) / 100;
+                            registros.push({ talhaoId: tid, dados });
                         });
                     });
                 });
@@ -7210,8 +7338,7 @@ function TalhaoCard({ talhao, ultimaAnalise, onOpen, onEdit, onDelete }) {
                     " ha",
                     talhao.numPlantas ? " \u00B7 " + fmtBR(Number(talhao.numPlantas), 0) + " plantas" : "",
                     " \u00B7 ",
-                    talhao.produtividade,
-                    " ", infoCultura.unidadeProd, " esperado"),
+                    Number(talhao.produtividade) === 0 ? "\uD83C\uDF31 em forma\u00E7\u00E3o" : talhao.produtividade + " " + infoCultura.unidadeProd + " esperado"),
                 React.createElement("p", { className: "text-xs mt-0.5" }, ultimaAnalise ? (React.createElement("span", { className: "text-[#4c6146]" },
                     "An\u00E1lise em ",
                     new Date(ultimaAnalise.data + "T00:00:00").toLocaleDateString("pt-BR"))) : (React.createElement("span", { className: "text-amber-600" }, "Sem an\u00E1lise de solo"))),
@@ -9077,7 +9204,14 @@ function App() {
         persistAgendamentos(ag);
         setSelectedId(null);
     };
-    const addAnalise = (talhaoId, a) => { const atual = analises[talhaoId] || []; persistAnalises({ ...analises, [talhaoId]: [a, ...atual] }); };
+    // A produtividade esperada informada na análise vira a do setor (0 = em formação),
+    // desde que essa seja a análise mais recente do setor.
+    const aplicarProdutividadeDaAnalise = (talhaoId, listaDepois, a) => {
+        if (a.produtividadePrevista == null || !isFinite(Number(a.produtividadePrevista))) return;
+        if (!listaDepois.every((x) => x.id === a.id || String(x.data) <= String(a.data))) return;
+        persistTalhoes(talhoes.map((t) => (t.id === talhaoId ? { ...t, produtividade: Number(a.produtividadePrevista), ...(a.tabela ? { tabela: a.tabela } : {}), ...(Array.isArray(a.mesesFoco) ? { mesesFoco: a.mesesFoco } : {}) } : t)));
+    };
+    const addAnalise = (talhaoId, a) => { const atual = analises[talhaoId] || []; const nova = [a, ...atual]; persistAnalises({ ...analises, [talhaoId]: nova }); aplicarProdutividadeDaAnalise(talhaoId, nova, a); };
     const addAdubacao = (talhaoId, a) => { const atual = adubacoes[talhaoId] || []; persistAdubacoes({ ...adubacoes, [talhaoId]: [a, ...atual] }); };
     const addOcorrencia = (talhaoId, o) => { const atual = ocorrencias[talhaoId] || []; persistOcorrencias({ ...ocorrencias, [talhaoId]: [o, ...atual] }); };
     const addDefensivo = (talhaoId, d) => { const atual = defensivos[talhaoId] || []; persistDefensivos({ ...defensivos, [talhaoId]: [d, ...atual] }); };
@@ -9131,7 +9265,9 @@ function App() {
     const addCompra = (c) => persistCompras([c, ...compras]);
     const updateAnalise = (talhaoId, a) => {
         const atual = analises[talhaoId] || [];
-        persistAnalises({ ...analises, [talhaoId]: atual.map((x) => (x.id === a.id ? a : x)) });
+        const nova = atual.map((x) => (x.id === a.id ? a : x));
+        persistAnalises({ ...analises, [talhaoId]: nova });
+        aplicarProdutividadeDaAnalise(talhaoId, nova, a);
     };
     const deleteAnalise = (talhaoId, id) => {
         const atual = analises[talhaoId] || [];
