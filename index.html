@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v195-compartilhar-precos";
+const APP_VERSION = "build-2026-11-15-v197-redividir-rateio";
 const APP_UPDATED_AT = "08/11/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -2902,7 +2902,9 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         }
         return { ...it, infoPreco, custo, unidadeEfetiva };
     });
-    const valido = data && itens.length > 0 && itens.every((it) => it.produto.trim() && it.quantidade) && (!aplicarVarios || talhoesSelecionados.length > 0);
+    const conflitosMistura = conflitosDaMistura(itens.map((it) => it.produto));
+    const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
+    const valido = data && itens.length > 0 && itens.every((it) => it.produto.trim() && it.quantidade) && (!aplicarVarios || talhoesSelecionados.length > 0) && !temBloqueioMistura;
     const montarNutrientesSalvos = (it) => {
         const nutrientesSalvos = {};
         NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { const v = it.nutrientes[nu.key]; nutrientesSalvos[nu.key] = v !== "" ? Number(v) : null; });
@@ -2952,6 +2954,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         !initial && React.createElement("button", { type: "button", onClick: adicionarItem, className: "w-full flex items-center justify-center gap-1 border border-dashed border-[#c9a06c] text-[#8a6d3b] rounded-lg py-2 text-xs font-semibold mb-3" },
             React.createElement(Icon, { name: "plus", size: 14 }),
             " Adicionar outro produto na mesma calda"),
+        React.createElement(AvisoIncompatibilidade, { conflitos: conflitosMistura, bloqueia: true }),
         aplicarVarios && (React.createElement("div", { className: "bg-[#f2ece0] rounded-lg p-3 mb-3" },
             React.createElement("p", { className: "text-xs font-semibold text-stone-600 mb-2" }, "Aplicar em quais talh\u00F5es?"),
             (talhoes || []).map((t) => {
@@ -4933,6 +4936,7 @@ function CalculadoraFertirrigacao({ talhoes }) {
         React.createElement("button", { type: "button", onClick: adicionarProduto, className: "w-full flex items-center justify-center gap-2 border-2 border-dashed border-[#9fb08f] text-[#33422e] rounded-xl py-2.5 text-sm font-semibold" },
             React.createElement(Icon, { name: "plus", size: 15 }),
             " Adicionar outro produto na fertirriga\u00E7\u00E3o"),
+        React.createElement(AvisoIncompatibilidade, { conflitos: conflitosDaMistura(produtos.map((p) => p.nome)), bloqueia: false }),
         algumOk ? (React.createElement("div", { className: "bg-[#33422e] text-white rounded-xl p-4 space-y-3" },
             resultados.filter((r) => r.ok).map((r, i) => (React.createElement("div", { key: r.id, className: i > 0 ? "pt-3 border-t border-white/20" : "" },
                 React.createElement("p", { className: "text-sm font-semibold mb-1" },
@@ -5038,6 +5042,81 @@ function CalculadorasScreen({ talhoes, onBack }) {
             tab === "fertirrigacao" && React.createElement(CalculadoraFertirrigacao, { talhoes: talhoes }))));
 }
 /* ---- Formulário: agendar aplicação futura ---- */
+/* ---------------------------------------------------------------
+   COMPATIBILIDADE DE FERTILIZANTES NA MISTURA (calda / fertirrigação)
+   Baseada na tabela "Compatibilidade dos fertilizantes" (Edimar Celin).
+   v = incompatível (vermelho: não deixa salvar) · c = solubilidade
+   reduzida (aviso amarelo, deixa salvar). Só vale pra produtos que estão
+   na tabela; qualquer outro produto passa sem aviso.
+------------------------------------------------------------------*/
+const QUIMICA_NOMES = {
+    ureia: "Ureia", nitrato_amonio: "Nitrato de amônio", sulfato_amonio: "Sulfato de amônio", nitrato_calcio: "Nitrato de cálcio",
+    nitrato_potassio: "Nitrato de potássio", kcl: "Cloreto de potássio", sulfato_potassio: "Sulfato de potássio", fosfato_amonio: "Fosfato de amônio (MAP/DAP)",
+    micro_sulfato: "Micro em sulfato (Zn, Cu, Mn, Fe)", micro_quelato: "Micro quelatizado (Zn, Cu, Mn, Fe)", sulfato_magnesio: "Sulfato de magnésio", ac_sulfurico: "Ácido sulfúrico"
+};
+const QUIMICA_PARES = [
+    ["nitrato_calcio", "sulfato_amonio", "v"], ["nitrato_calcio", "sulfato_potassio", "v"], ["nitrato_calcio", "fosfato_amonio", "v"],
+    ["nitrato_calcio", "micro_sulfato", "v"], ["nitrato_calcio", "sulfato_magnesio", "v"], ["nitrato_calcio", "ac_sulfurico", "v"],
+    ["fosfato_amonio", "micro_sulfato", "v"], ["fosfato_amonio", "sulfato_magnesio", "v"],
+    ["sulfato_potassio", "sulfato_amonio", "c"], ["sulfato_potassio", "kcl", "c"], ["sulfato_potassio", "micro_sulfato", "c"],
+    ["sulfato_potassio", "sulfato_magnesio", "c"], ["sulfato_potassio", "ac_sulfurico", "c"],
+    ["nitrato_calcio", "micro_quelato", "c"], ["fosfato_amonio", "micro_quelato", "c"]
+];
+function semAcentoMin(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
+function classificarQuimica(nome) {
+    const n = semAcentoMin(nome);
+    if (!n) return null;
+    if (/quelato|edta/.test(n)) return "micro_quelato";
+    if (/^sulfato de (zinco|cobre|manganes|ferro)|sulfato ferroso/.test(n)) return "micro_sulfato";
+    if (/sulfato de amonio e potassio/.test(n)) return null;
+    if (/nitrato de calcio/.test(n)) return "nitrato_calcio";
+    if (/nitrato de amonio/.test(n)) return "nitrato_amonio";
+    if (/nitrato de potassio|\bkno3\b/.test(n)) return "nitrato_potassio";
+    if (/cloreto de potassio|\bkcl\b/.test(n)) return "kcl";
+    if (/^sulfato de potassio/.test(n)) return "sulfato_potassio";
+    if (/^sulfato de amonio/.test(n)) return "sulfato_amonio";
+    if (/sulfato de magnesio|kieserita/.test(n)) return "sulfato_magnesio";
+    if (/^(map|dap)\b|\bmap\b.*fosfato|fosfato (mono|di)amon/.test(n)) return "fosfato_amonio";
+    if (/acido sulfurico/.test(n)) return "ac_sulfurico";
+    if (/^ureia|^ur[eé]ia/.test(n)) return "ureia";
+    return null;
+}
+function nivelEntre(k1, k2) {
+    if (!k1 || !k2 || k1 === k2) return null;
+    for (const [a, b, nv] of QUIMICA_PARES) if ((a === k1 && b === k2) || (a === k2 && b === k1)) return nv;
+    return null;
+}
+/* nomes = produtos do formulário (todos na mesma calda); outros = [{nome, onde}] já agendados que se misturariam */
+function conflitosDaMistura(nomes, outros) {
+    const out = [], visto = {};
+    const add = (a, b, onde) => {
+        const nv = nivelEntre(classificarQuimica(a), classificarQuimica(b));
+        if (!nv) return;
+        const ch = [semAcentoMin(a), semAcentoMin(b)].sort().join("|") + "|" + (onde || "");
+        if (visto[ch]) return; visto[ch] = 1;
+        out.push({ a, b, nivel: nv, onde: onde || "" });
+    };
+    const lista = (nomes || []).filter((x) => x && String(x).trim());
+    for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) add(lista[i], lista[j], "");
+    lista.forEach((a) => (outros || []).forEach((o) => add(a, o.nome, o.onde)));
+    return out;
+}
+function AvisoIncompatibilidade({ conflitos, bloqueia }) {
+    if (!conflitos || conflitos.length === 0) return null;
+    const verm = conflitos.filter((c) => c.nivel === "v"), amar = conflitos.filter((c) => c.nivel === "c");
+    return React.createElement("div", { className: "mb-3 space-y-2" },
+        verm.length > 0 && React.createElement("div", { className: "bg-[#fdecea] border-2 border-[#c62828] rounded-xl px-3 py-2.5" },
+            React.createElement("p", { className: "text-sm font-extrabold text-[#b3261e]" }, "\uD83D\uDEAB Produtos incompat\u00EDveis na mesma calda"),
+            verm.map((c, i) => React.createElement("p", { key: i, className: "text-xs text-[#b3261e] mt-1" },
+                React.createElement("b", null, c.a + " + " + c.b), c.onde ? " (" + c.onde + ")" : "", " \u2014 reagem e formam precipitado (borra): perde adubo e entope o gotejador.")),
+            React.createElement("p", { className: "text-[11px] font-semibold text-[#b3261e] mt-1.5" }, bloqueia
+                ? "N\u00E3o d\u00E1 pra salvar assim. Tire um dos produtos ou fa\u00E7a em outra aplica\u00E7\u00E3o, em dia ou tanque separado."
+                : "N\u00E3o misture esses produtos no mesmo tanque.")),
+        amar.length > 0 && React.createElement("div", { className: "bg-[#fff6e0] border border-[#e0a800] rounded-xl px-3 py-2" },
+            React.createElement("p", { className: "text-xs font-bold text-[#8a6100]" }, "\u26A0\uFE0F Solubilidade reduzida"),
+            amar.map((c, i) => React.createElement("p", { key: i, className: "text-[11px] text-[#8a6100] mt-0.5" },
+                React.createElement("b", null, c.a + " + " + c.b), c.onde ? " (" + c.onde + ")" : "", " \u2014 podem formar res\u00EDduo. Dissolva separado, com bastante \u00E1gua, ou aplique em momentos diferentes."))));
+}
 const FORMAS_APLICACAO = [["solo", "Via Solo"], ["foliar", "Foliar"], ["fertirrigacao", "Fertirrigação"], ["irrigacao", "Irrigação"], ["defensivo", "Defensivo"], ["outro", "Outro"]];
 function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compras, analises, adubacoes, agendamentos, tabelas }) {
     const [data, setData] = useState(initial ? initial.data : (dataInicial || new Date().toISOString().slice(0, 10)));
@@ -5139,7 +5218,11 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
         const cobre = candidatos.map((c) => ({ nu: c, pct: Math.round(((doseHa * nApps * (Number(comp[c.key]) / 100)) / (faltaTot[c.key] / areaFaltas)) * 100) }));
         return { base, candidatos, doseHa, nApps, kgNuHa, faltaHa, fracao, cobre };
     };
-    const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0;
+    const checarMistura = temProduto && forma !== "defensivo";
+    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? (agendamentos || []).filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
+    const conflitosMistura = checarMistura ? conflitosDaMistura(itens.map((it) => it.produto), outrosNaCalda) : [];
+    const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
+    const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0 && !temBloqueioMistura;
     const totalRegistros = talhoesAlvo.length * todasDatas.length * itens.length;
     return (React.createElement(Modal, { title: initial ? "Editar agendamento" : "Agendar aplicação", onClose: onClose },
         React.createElement(Field, { label: "Data planejada" },
@@ -5289,6 +5372,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
             !initial && React.createElement("button", { type: "button", onClick: adicionarItem, className: "w-full flex items-center justify-center gap-1 border border-dashed border-[#c9a06c] text-[#8a6d3b] rounded-lg py-2 text-xs font-semibold mb-2" },
                 React.createElement(Icon, { name: "plus", size: 14 }),
                 " Adicionar outro produto na mesma calda"),
+            React.createElement(AvisoIncompatibilidade, { conflitos: conflitosMistura, bloqueia: true }),
             React.createElement("p", { className: "text-[11px] text-stone-400 -mt-1 mb-3" },
                 "Se informar a quantidade, o agendamento entra na previs\u00E3o (sombra) da barra de Meta x aplicado e reserva a quantidade no estoque, at\u00E9 voc\u00EA marcar como conclu\u00EDdo."))),
         React.createElement(Field, { label: "Observa\u00E7\u00F5es" },
@@ -8591,6 +8675,101 @@ function BannerVencimento(abrirConfig) {
     return React.createElement("button", { onClick: abrirConfig, className: "w-full bg-amber-50 text-amber-800 text-xs font-semibold py-2 px-4 text-center border-b border-amber-200" },
         "Seu acesso vence " + (dias === 1 ? "amanh\u00E3" : "em " + dias + " dias") + " (" + fmtDataBR(a.validoAte) + ")." + (MODO_LOJA ? "" : " Toque para renovar."));
 }
+/* ---------------------------------------------------------------
+   REDIVIDIR DESPESAS/VENDAS JÁ RATEADAS quando entra um setor novo.
+   Cada despesa/venda dividida vira um registro por setor (com o total
+   guardado em rateadoTotal/rateioTotal). Aqui juntamos esses registros
+   de volta em "grupos" e refazemos a divisão incluindo o setor novo.
+------------------------------------------------------------------*/
+function gruposRateados(despesasMap, receitasMap, talhoes) {
+    const ids = {}; (talhoes || []).forEach((t) => { ids[t.id] = true; });
+    const mapa = {};
+    const varrer = (tipo, m) => Object.keys(m || {}).forEach((tid) => {
+        if (!ids[tid]) return;
+        (m[tid] || []).forEach((rg) => {
+            const total = Number(rg.rateadoTotal != null ? rg.rateadoTotal : rg.rateioTotal) || 0;
+            const qtd = Number(rg.rateadoQtdTalhoes != null ? rg.rateadoQtdTalhoes : rg.rateioQtdTalhoes) || 0;
+            if (!(total > 0) || qtd < 2) return;
+            const chave = [tipo, rg.categoria || "", rg.data, rg.descricao || "", total.toFixed(2), qtd].join("|");
+            if (!mapa[chave]) mapa[chave] = { chave, tipo, categoria: rg.categoria || "", descricao: rg.descricao || "", data: rg.data, total, qtd, registros: [] };
+            mapa[chave].registros.push({ talhaoId: tid, id: rg.id });
+        });
+    });
+    varrer("despesa", despesasMap); varrer("receita", receitasMap);
+    return Object.values(mapa).filter((g) => g.registros.length === g.qtd).sort((a, b) => (a.data < b.data ? 1 : -1));
+}
+function partirEmCentavos(total, pesos) {
+    const soma = pesos.reduce((a, b) => a + b, 0) || 1;
+    const cents = Math.round(total * 100);
+    const partes = pesos.map((w) => Math.floor((cents * w) / soma));
+    let resto = cents - partes.reduce((a, b) => a + b, 0), i = 0;
+    while (resto > 0) { partes[i % partes.length] += 1; resto--; i++; }
+    return partes.map((c) => c / 100);
+}
+function pesosRedivisao(idsTalhoes, talhoes, modo) {
+    const area = (id) => Number(((talhoes || []).find((t) => t.id === id) || {}).area) || 0;
+    const pesos = idsTalhoes.map((id) => (modo === "area" ? area(id) : 1));
+    return pesos.every((w) => w > 0) ? pesos : idsTalhoes.map(() => 1);
+}
+function aplicarRedivisao(grupos, novo, modo, talhoes, despesasMap, receitasMap) {
+    const dMap = {}, rMap = {};
+    Object.keys(despesasMap || {}).forEach((k) => { dMap[k] = (despesasMap[k] || []).slice(); });
+    Object.keys(receitasMap || {}).forEach((k) => { rMap[k] = (receitasMap[k] || []).slice(); });
+    grupos.forEach((g) => {
+        const alvo = g.tipo === "despesa" ? dMap : rMap;
+        const ids = g.registros.map((x) => x.talhaoId).concat([novo.id]);
+        const n = ids.length;
+        const pesos = pesosRedivisao(ids, talhoes, modo);
+        const valores = partirEmCentavos(g.total, pesos);
+        const antigos = g.registros.map((x) => (alvo[x.talhaoId] || []).find((y) => y.id === x.id));
+        if (antigos.some((x) => !x)) return;
+        const sacasTotal = g.tipo === "receita" ? antigos.reduce((a, x) => a + (Number(x.sacas) || 0), 0) : 0;
+        const sacasPartes = g.tipo === "receita" ? partirEmCentavos(sacasTotal, pesos) : null;
+        const ajusta = (x, i) => {
+            const y = Object.assign({}, x, { valorTotal: valores[i] });
+            if (sacasPartes) y.sacas = sacasPartes[i];
+            if (y.rateadoQtdTalhoes != null) y.rateadoQtdTalhoes = n;
+            if (y.rateioQtdTalhoes != null) y.rateioQtdTalhoes = n;
+            return y;
+        };
+        g.registros.forEach((x, i) => { alvo[x.talhaoId] = alvo[x.talhaoId].map((y) => (y.id === x.id ? ajusta(y, i) : y)); });
+        const clone = ajusta(antigos[0], n - 1); clone.id = uid();
+        alvo[novo.id] = [clone].concat(alvo[novo.id] || []);
+    });
+    return { despesas: dMap, receitas: rMap };
+}
+function RedividirRateioModal({ novo, talhoes, grupos, onConfirm, onClose }) {
+    const anoHoje = String(new Date().getFullYear());
+    const [sel, setSel] = useState(() => { const m = {}; grupos.forEach((g) => { m[g.chave] = String(g.data).slice(0, 4) === anoHoje; }); return m; });
+    const [modo, setModo] = useState("igual");
+    const marcados = grupos.filter((g) => sel[g.chave]);
+    const alternar = (ch) => setSel((p) => Object.assign({}, p, { [ch]: !p[ch] }));
+    const marcarLista = (lista, v) => setSel((p) => { const m = Object.assign({}, p); lista.forEach((g) => { m[g.chave] = v; }); return m; });
+    const secoes = [];
+    const cats = {};
+    grupos.forEach((g) => { const nome = g.tipo === "receita" ? "Vendas (receitas)" : (g.categoria || "Despesas"); if (!cats[nome]) { cats[nome] = []; secoes.push(nome); } cats[nome].push(g); });
+    const novoValor = (g) => { const ids = g.registros.map((x) => x.talhaoId).concat([novo.id]); return partirEmCentavos(g.total, pesosRedivisao(ids, talhoes, modo))[ids.length - 1]; };
+    return React.createElement(Modal, { title: "Incluir \"" + novo.nome + "\" nas contas j\u00E1 divididas?", onClose },
+        React.createElement("p", { className: "text-xs text-stone-600 mb-3" }, "Estas despesas e vendas foram divididas entre os setores. Marque as que devem passar a incluir o setor novo: o valor total continua o mesmo, s\u00F3 \u00E9 dividido de novo entre todos."),
+        React.createElement(Field, { label: "Como dividir" },
+            React.createElement(ChoiceRow, { options: [["igual", "Igual entre todos"], ["area", "Proporcional \u00E0 \u00E1rea"]], value: modo, onChange: setModo })),
+        modo === "area" && talhoes.some((t) => !(Number(t.area) > 0)) && React.createElement("p", { className: "text-[11px] text-[#a8442f] -mt-2 mb-3" }, "Algum setor est\u00E1 sem \u00E1rea cadastrada \u2014 nesse caso a divis\u00E3o sai igual."),
+        React.createElement("div", { className: "flex gap-2 mb-3" },
+            React.createElement("button", { type: "button", onClick: () => marcarLista(grupos, true), className: "flex-1 bg-[#33422e] text-white text-sm font-bold rounded-lg py-2.5" }, "Marcar tudo"),
+            React.createElement("button", { type: "button", onClick: () => marcarLista(grupos, false), className: "flex-1 bg-white border-2 border-[#33422e] text-[#33422e] text-sm font-bold rounded-lg py-2.5" }, "Limpar")),
+        secoes.map((nome) => React.createElement("div", { key: nome, className: "mb-3" },
+            React.createElement("div", { className: "flex items-center justify-between mb-1" },
+                React.createElement("p", { className: "text-xs font-bold uppercase text-stone-500" }, nome),
+                React.createElement("button", { type: "button", onClick: () => marcarLista(cats[nome], !cats[nome].every((g) => sel[g.chave])), className: "text-[11px] font-bold text-[#33422e]" }, cats[nome].every((g) => sel[g.chave]) ? "Desmarcar categoria" : "Marcar categoria")),
+            cats[nome].map((g) => React.createElement("label", { key: g.chave, className: "flex items-start gap-2 bg-white border border-stone-200 rounded-lg px-3 py-2 mb-1.5" },
+                React.createElement("input", { type: "checkbox", checked: !!sel[g.chave], onChange: () => alternar(g.chave), className: "w-4 h-4 mt-0.5 accent-[#33422e]" }),
+                React.createElement("span", { className: "flex-1 min-w-0" },
+                    React.createElement("span", { className: "block text-sm font-semibold text-stone-800 truncate" }, g.descricao || g.categoria || "Sem descri\u00E7\u00E3o"),
+                    React.createElement("span", { className: "block text-[11px] text-stone-500" }, dataBRcurta(g.data) + " \u00B7 R$ " + fmtBR(g.total, 2) + " em " + g.qtd + " setores"),
+                    React.createElement("span", { className: "block text-[11px] text-[#33422e]" }, "O setor novo ficaria com R$ " + fmtBR(novoValor(g), 2))))))),
+        React.createElement(PrimaryBtn, { disabled: marcados.length === 0, onClick: () => onConfirm(marcados, modo) }, marcados.length === 0 ? "Marque pelo menos uma" : "Redividir " + marcados.length + (marcados.length === 1 ? " conta" : " contas")),
+        React.createElement("button", { type: "button", onClick: onClose, className: "w-full text-sm font-semibold text-stone-500 py-3" }, "Agora n\u00E3o"));
+}
 function App() {
     const [ativado, setAtivado] = useState(ativacaoValida());
     useEffect(() => {
@@ -8628,6 +8807,7 @@ function App() {
     const [loaded, setLoaded] = useState(false);
     const [selectedId, setSelectedId] = useState(null);
     const [showTalhaoForm, setShowTalhaoForm] = useState(false);
+    const [redividir, setRedividir] = useState(null);
     const [abaInicio, setAbaInicioState] = useState(() => { try { const v = localStorage.getItem(STORAGE_PREFIX + "aba_inicio"); return ["inicio", "cafe", "tempo", "lavoura"].indexOf(v) >= 0 ? v : "inicio"; } catch (e) { return "inicio"; } });
     const setAbaInicio = (v) => { setAbaInicioState(v); try { localStorage.setItem(STORAGE_PREFIX + "aba_inicio", v); } catch (e) { } };
     const aba = abaInicio;
@@ -8852,7 +9032,17 @@ function App() {
     const updateTabelaCustomizada = (t) => persistTabelasCustomizadas(tabelasCustomizadas.map((x) => (x.id === t.id ? t : x)));
     const deleteTabelaCustomizada = (id) => persistTabelasCustomizadas(tabelasCustomizadas.filter((x) => x.id !== id));
     const todasTabelas = { ...TABELAS, ...Object.fromEntries(tabelasCustomizadas.map((t) => [t.id, t])) };
-    const addTalhao = (t) => { persistTalhoes([t, ...talhoes]); setShowTalhaoForm(false); };
+    const addTalhao = (t) => {
+        persistTalhoes([t, ...talhoes]); setShowTalhaoForm(false);
+        try { const gs = gruposRateados(despesas, receitas, talhoes); if (gs.length > 0) setRedividir({ novo: t, grupos: gs, lista: [t, ...talhoes] }); } catch (e) { }
+    };
+    const confirmarRedivisao = (marcados, modo) => {
+        if (!redividir) return;
+        const res = aplicarRedivisao(marcados, redividir.novo, modo, redividir.lista, despesas, receitas);
+        if (marcados.some((g) => g.tipo === "despesa")) persistDespesas(res.despesas);
+        if (marcados.some((g) => g.tipo === "receita")) persistReceitas(res.receitas);
+        setRedividir(null);
+    };
     const salvarFimCiclo = (ids, ano, dataISO) => {
         persistTalhoes(talhoes.map((t) => {
             if (!ids.includes(t.id)) return t;
@@ -9104,6 +9294,7 @@ function App() {
                 React.createElement("p", { className: "text-center text-stone-400 text-[11px] font-medium pt-4" }, "40.967.587 MARCO ANTONIO AUGUSTO \u2014 CNPJ 40.967.587/0001-27"),
                 React.createElement("p", { className: "text-center text-stone-300 text-[10px] pt-1" }, APP_VERSION_DISPLAY)))),
         showTalhaoForm && React.createElement(TalhaoForm, { tabelas: todasTabelas, onClose: () => setShowTalhaoForm(false), onSave: addTalhao }),
+        redividir && React.createElement(RedividirRateioModal, { novo: redividir.novo, talhoes: redividir.lista, grupos: redividir.grupos, onConfirm: confirmarRedivisao, onClose: () => setRedividir(null) }),
         editTalhao && React.createElement(TalhaoForm, { initial: editTalhao, tabelas: todasTabelas, onClose: () => setEditTalhao(null), onSave: updateTalhao }),
         showIrrigacaoHome && React.createElement(IrrigacaoForm, { talhoes: talhoes, onClose: () => setShowIrrigacaoHome(false), onSave: (a) => {
                 if (a.multiplos) {
