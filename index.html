@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v205-chuva-meses-anteriores";
+const APP_VERSION = "build-2026-11-15-v206-chuva-grafico-anual";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5835,6 +5835,18 @@ function CartaoChuva() {
     Object.keys(chuvaPorDia).forEach((d) => { if (d.indexOf(String(ano) + "-") === 0) mmAno += chuvaPorDia[d]; });
     const nDias = new Date(ano, mes + 1, 0).getDate();
     const diasDoMesChuva = Array.from({ length: nDias }, (_, i) => { const iso = prefixoMes + "-" + String(i + 1).padStart(2, "0"); return { iso, dia: i + 1, mm: chuvaPorDia[iso] || 0 }; });
+    const totaisMeses = Array.from({ length: 12 }, () => ({ mm: 0, dias: 0 }));
+    Object.keys(chuvaPorDia).forEach((d) => { if (d.indexOf(String(ano) + "-") === 0 && chuvaPorDia[d] > 0) { const mi = Number(d.slice(5, 7)) - 1; totaisMeses[mi].mm += chuvaPorDia[d]; totaisMeses[mi].dias++; } });
+    const maxMes = Math.max(1, ...totaisMeses.map((t) => t.mm));
+    const escolherMes = (i) => { setMesVisto({ ano, mes: i }); setDiaSelecionado(ano === anoHoje && i === mesHoje ? hojeISO : ano + "-" + String(i + 1).padStart(2, "0") + "-01"); };
+    const irParaAno = (delta) => {
+        const novo = ano + delta;
+        if (novo > anoHoje) return;
+        const m2 = novo === anoHoje ? Math.min(mes, mesHoje) : mes;
+        setMesVisto({ ano: novo, mes: m2 });
+        setDiaSelecionado(novo === anoHoje && m2 === mesHoje ? hojeISO : novo + "-" + String(m2 + 1).padStart(2, "0") + "-01");
+    };
+    const dataDiaTxt = (() => { try { const t = new Date(diaSelecionado + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); } catch (e) { return diaSelecionado; } })();
     const escalaChuva = Math.max(1, limiteChuva, ...diasDoMesChuva.map((d) => d.mm));
     const tileChuva = (rot, val, sub) => React.createElement("div", { key: rot, className: "bg-white/70 rounded-xl px-1.5 py-2 text-center min-w-0" },
         React.createElement("p", { className: "text-[10px] uppercase font-semibold text-[#33628a] truncate" }, rot),
@@ -5850,24 +5862,35 @@ function CartaoChuva() {
                         React.createElement(Icon, { name: "droplet", size: 15 }),
                         "Chuva"),
                     React.createElement("span", { className: "flex items-center gap-1 text-[#33628a]" },
-                        React.createElement("button", { type: "button", onClick: () => irParaMes(-1), "aria-label": "M\u00EAs anterior", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none" }, "\u2039"),
-                        React.createElement("span", { className: "text-[11px] font-semibold min-w-[92px] text-center" }, MESES_NOME[mes] + " " + ano),
-                        React.createElement("button", { type: "button", onClick: () => irParaMes(1), disabled: ehMesAtual, "aria-label": "Pr\u00F3ximo m\u00EAs", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none " + (ehMesAtual ? "opacity-30" : "") }, "\u203A"))),
+                        React.createElement("button", { type: "button", onClick: () => irParaAno(-1), "aria-label": "Ano anterior", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none" }, "\u2039"),
+                        React.createElement("span", { className: "text-[11px] font-semibold min-w-[48px] text-center" }, String(ano)),
+                        React.createElement("button", { type: "button", onClick: () => irParaAno(1), disabled: ano >= anoHoje, "aria-label": "Pr\u00F3ximo ano", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none " + (ano >= anoHoje ? "opacity-30" : "") }, "\u203A"))),
                 !ehMesAtual && React.createElement("button", { type: "button", onClick: () => { setMesVisto({ ano: anoHoje, mes: mesHoje }); setDiaSelecionado(hojeISO); }, className: "text-[11px] font-semibold text-[#33628a] underline" }, "Voltar para o m\u00EAs atual"),
                 React.createElement("div", { className: "grid grid-cols-3 gap-2" },
                     tileChuva("Hoje", fmtMm(mmHojeChuva) + " mm", hojeISO in chuvaPorDia ? "" : "sem chuva"),
                     tileChuva(MESES_NOME[mes], fmtMm(mmMes) + " mm", diasChuvaMes + (diasChuvaMes === 1 ? " dia com chuva" : " dias com chuva")),
                     tileChuva("Ano " + ano, fmtMm(mmAno) + " mm", "")),
+                React.createElement("div", { className: "bg-white/60 rounded-xl px-2 pt-2 pb-1" },
+                    React.createElement("p", { className: "text-[11px] font-semibold text-stone-600 mb-1" }, "Precipita\u00E7\u00E3o por m\u00EAs (mm) \u2014 toque num m\u00EAs para ver os dias"),
+                    React.createElement("div", { className: "flex items-end gap-1 h-28 border-b border-[#c9dced]" }, totaisMeses.map((t, i) => {
+                        const futuro = ano === anoHoje && i > mesHoje;
+                        const sel = i === mes;
+                        return React.createElement("button", { key: i, type: "button", disabled: futuro, onClick: () => escolherMes(i), "aria-label": MESES_NOME[i] + ": " + fmtMm(t.mm) + " mm", className: "flex-1 min-w-0 h-full flex flex-col justify-end items-center " + (futuro ? "opacity-40" : "") },
+                            React.createElement("span", { className: "text-[10px] font-bold leading-tight " + (sel ? "text-[#1d4f7c]" : "text-[#3b8de0]") }, t.mm > 0 ? String(Math.round(t.mm)) : ""),
+                            React.createElement("span", { className: "block w-full rounded-t-md " + (sel ? "ring-2 ring-[#33422e]" : ""), style: { height: Math.max(t.mm > 0 ? 6 : 3, Math.round(t.mm / maxMes * 78)) + "px", background: t.mm > 0 ? (sel ? "linear-gradient(#2d6fb5,#1d4f7c)" : "linear-gradient(#5aa9f0,#2a8ae8)") : "#d3e0ec" } }));
+                    })),
+                    React.createElement("div", { className: "flex gap-1 mt-0.5" }, MESES_ABREV.map((nm, i) => React.createElement("span", { key: i, className: "flex-1 text-center text-[9px] " + (i === mes ? "font-bold text-[#1d4f7c]" : "text-stone-400") }, nm)))),
+                React.createElement("p", { className: "text-xs font-semibold text-[#33628a]" }, MESES_NOME[mes] + " " + ano + " \u2014 dias (toque numa barra)"),
                 React.createElement("div", null,
                     React.createElement("div", { className: "flex items-end gap-[2px] h-14 border-b border-[#c9dced]" }, diasDoMesChuva.map((d) => React.createElement("button", { key: d.iso, type: "button", onClick: () => setDiaSelecionado(d.iso), "aria-label": d.dia + ": " + fmtMm(d.mm) + " mm", className: "flex-1 min-w-0 h-full flex items-end" },
                         React.createElement("span", { className: "block w-full rounded-t-sm " + (d.iso === diaSelecionado ? "ring-1 ring-[#33422e] " : ""), style: { height: Math.max(d.mm > 0 ? 4 : 2, Math.round(d.mm / escalaChuva * 52)) + "px", background: d.mm >= limiteChuva ? "#1f4f7a" : (d.mm > 0 ? "#5b9bd5" : "#cfdce8") } })))),
                     React.createElement("div", { className: "flex justify-between text-[9px] text-stone-400 mt-0.5" },
                         React.createElement("span", null, "dia 1"),
-                        React.createElement("span", null, "chuva por dia (toque numa barra)"),
+                        React.createElement("span", null, "chuva por dia"),
                         React.createElement("span", null, "dia " + diasDoMesChuva.length))),
                 React.createElement("div", { className: "flex items-center justify-between gap-2" },
                     React.createElement("p", { className: "text-sm text-stone-700" },
-                        mmDia != null ? React.createElement(React.Fragment, null, React.createElement("b", null, fmtMm(mmDia) + " mm"), " neste dia", React.createElement("span", { className: "text-[11px] text-stone-400" }, origemChuva[diaSelecionado] === "manual" ? " · lançada por você" : " · pluviômetro")) : "Sem chuva registrada neste dia."),
+                        mmDia != null ? React.createElement(React.Fragment, null, React.createElement("span", { className: "block text-[11px] text-stone-500" }, dataDiaTxt), React.createElement("b", null, fmtMm(mmDia) + " mm"), " neste dia", React.createElement("span", { className: "text-[11px] text-stone-400" }, origemChuva[diaSelecionado] === "manual" ? " · lançada por você" : " · pluviômetro")) : React.createElement(React.Fragment, null, React.createElement("span", { className: "block text-[11px] text-stone-500" }, dataDiaTxt), "Sem chuva registrada neste dia.")),
                     manualDoDia ? React.createElement(AcoesRegistro, { onEdit: () => { setEditandoChuva(manualDoDia); setShowChuvaForm(true); }, onDelete: () => { salvarChuvaManual(chuvaManual.filter((c) => c.id !== manualDoDia.id)); enviarChuvaManual(chuvaUrl, manualDoDia.data, null); }, confirmMsg: "Apagar a chuva lançada neste dia?" }) : React.createElement("button", { type: "button", onClick: () => { setEditandoChuva(null); setShowChuvaForm(true); }, className: "shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#33628a] text-white text-xs font-semibold active:bg-[#274d6e]" },
                         React.createElement(Icon, { name: "plus", size: 12 }),
                         "Lançar chuva")),
