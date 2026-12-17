@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v209-aviso-mesmo-dia-sem-bloquear";
+const APP_VERSION = "build-2026-11-15-v210-foco-em-porcentagem";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -2702,16 +2702,17 @@ function TalhaoForm({ onSave, onClose, initial, tabelas }) {
             initial ? "Salvar alterações" : "Salvar talhão")));
 }
 /* ---- Formulário: nova análise de solo ---- */
-/* Meses de foco: meses marcados pesam o dobro na divisão das aplicações sugeridas. */
+/* Meses de foco: nos meses marcados a dose sobe X% (100 = o dobro) em relação aos outros; o total do ano não muda. */
 const MESES_ABREV = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-function pesosPorMes(datas, mesesFoco) {
+function pesosPorMes(datas, mesesFoco, pct) {
+    const extra = (pct == null || !isFinite(Number(pct))) ? 100 : Math.max(0, Number(pct));
     const foco = (mesesFoco || []).map(Number);
     if (!foco.length || !datas || datas.length < 2) return (datas || []).map(() => 1);
-    const w = datas.map((d) => (foco.includes(Number(String(d).slice(5, 7))) ? 2 : 1));
+    const w = datas.map((d) => (foco.includes(Number(String(d).slice(5, 7))) ? 1 + extra / 100 : 1));
     const media = w.reduce((a, x) => a + x, 0) / w.length;
     return w.map((x) => x / media);
 }
-function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual, tabelasLista, mesesFocoAtual, talhaoRef }) {
+function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual, tabelasLista, mesesFocoAtual, focoPctAtual, talhaoRef }) {
     const [data, setData] = useState(initial ? initial.data : new Date().toISOString().slice(0, 10));
     const [extrator, setExtrator] = useState(initial ? (initial.extrator || "mehlich1") : "mehlich1");
     const [p, setP] = useState(initial ? String(initial.p) : "");
@@ -2737,6 +2738,7 @@ function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual
     const fimInvalido = !!(fimAdub && data && fimAdub < data);
     const [tabelaSel, setTabelaSel] = useState(initial && initial.tabela ? initial.tabela : (tabelaAtual || ""));
     const [mesesFoco, setMesesFoco] = useState(initial && Array.isArray(initial.mesesFoco) ? initial.mesesFoco : (mesesFocoAtual || []));
+    const [focoPct, setFocoPct] = useState(initial && initial.focoPct != null ? String(initial.focoPct) : (focoPctAtual != null ? String(focoPctAtual) : "100"));
     const alternarMes = (m) => setMesesFoco((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)));
     const [prod, setProd] = useState(() => { const v = initial && initial.produtividadePrevista != null ? initial.produtividadePrevista : produtividadeAtual; return v != null && v !== "" ? String(v) : ""; });
     const [importando, setImportando] = useState(false);
@@ -2859,11 +2861,19 @@ function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual
             React.createElement("p", { className: "text-[11px] text-stone-400 mt-1" }, "Ao salvar, o setor passa a usar esta tabela.")),
         React.createElement(Field, { label: "Meses para focar mais a aduba\u00E7\u00E3o (opcional)" },
             React.createElement("div", { className: "grid grid-cols-6 gap-1.5" }, MESES_ABREV.map((nm, i) => React.createElement("button", { key: i, type: "button", onClick: () => alternarMes(i + 1), className: "py-1.5 rounded-lg text-xs font-semibold border " + (mesesFoco.includes(i + 1) ? "bg-[#33422e] text-white border-[#33422e]" : "bg-white text-stone-600 border-stone-300") }, nm))),
-            React.createElement("p", { className: "text-[11px] text-stone-400 mt-1" }, "No agendamento, os meses marcados recebem o dobro de dose na sugest\u00E3o (o total do ano n\u00E3o muda). Sem nenhum marcado, divide igual.")),
+            mesesFoco.length > 0 && React.createElement("div", { className: "mt-2" },
+                React.createElement("p", { className: "text-[11px] text-stone-500 mb-1" }, "Quanto aumentar a dose nesses meses?"),
+                React.createElement("div", { className: "flex flex-wrap gap-1.5 items-center" },
+                    [25, 50, 75, 100].map((pc) => React.createElement("button", { key: pc, type: "button", onClick: () => setFocoPct(String(pc)), className: "px-3 py-1.5 rounded-full text-xs font-semibold border " + (Number(focoPct) === pc ? "bg-[#33422e] text-white border-[#33422e]" : "bg-white text-stone-600 border-stone-300") }, "+" + pc + "%")),
+                    React.createElement("div", { className: "flex items-center gap-1 bg-white border border-stone-300 rounded-full pl-3 pr-2" },
+                        React.createElement("span", { className: "text-[11px] text-stone-500" }, "Outro: +"),
+                        React.createElement("input", { type: "number", inputMode: "decimal", min: 0, max: 300, value: focoPct, onChange: (e) => setFocoPct(e.target.value), className: "w-12 py-1 text-xs font-bold text-center outline-none bg-transparent" }),
+                        React.createElement("span", { className: "text-xs font-bold text-[#33422e]" }, "%")))),
+            React.createElement("p", { className: "text-[11px] text-stone-400 mt-1" }, "No agendamento, os meses marcados recebem " + (mesesFoco.length > 0 && focoPct !== "" ? "+" + Number(focoPct) + "% de dose" : "mais dose") + " na sugest\u00E3o, e os outros meses recebem menos (o total do ano n\u00E3o muda). Sem nenhum marcado, divide igual.")),
         React.createElement(Field, { label: "Observa\u00E7\u00F5es" },
             React.createElement("textarea", { className: inputCls, rows: 2, placeholder: "Alguma anota\u00E7\u00E3o extra (opcional)", value: obs, onChange: (e) => setObs(e.target.value) })),
         React.createElement(PrimaryBtn, { disabled: !valido, onClick: () => onSave({
-                tabela: tabelaSel || null, mesesFoco, fimAdubacao: fimAdub || null, anoCiclo: cicloDaColeta,
+                tabela: tabelaSel || null, mesesFoco, focoPct: focoPct !== "" ? Number(focoPct) : 100, fimAdubacao: fimAdub || null, anoCiclo: cicloDaColeta,
                 id: initial ? initial.id : uid(), data, extrator, p: Number(p), k: Number(k), produtividadePrevista: Number(prod),
                 nFoliar: nFoliar !== "" ? Number(nFoliar) : null,
                 ph: ph !== "" ? Number(ph) : null, ca: ca !== "" ? Number(ca) : null,
@@ -4685,8 +4695,8 @@ function TalhaoDetail({ talhao, talhoes, analises, adubacoes, agendamentos, ocor
                     d.obs && despesasExpandidas[d.id] && React.createElement("p", { className: "text-xs text-stone-400 italic mt-1" }, d.obs)))))),
             tab !== "recomendacao" && (React.createElement(BotaoExcluirTalhao, { talhao, onDeleteTalhao }))),
         showFimCiclo && (React.createElement(FimCicloModal, { talhao: talhao, talhoes: talhoes, ano: tab === "recomendacao" ? anoFaixaRec : anoSelecionado, onClose: () => setShowFimCiclo(false), onSalvar: (ids, ano, dataISO) => { onSalvarFimCiclo(ids, ano, dataISO); setShowFimCiclo(false); } })),
-        showAnaliseForm && (React.createElement(AnaliseForm, { produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], tabelaAtual: talhao.tabela, talhaoRef: talhao, onClose: () => setShowAnaliseForm(false), onSave: (a) => { onAddAnalise(talhao.id, a); setShowAnaliseForm(false); } })),
-        editAnalise && (React.createElement(AnaliseForm, { initial: editAnalise, produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], tabelaAtual: talhao.tabela, talhaoRef: talhao, onClose: () => setEditAnalise(null), onSave: (a) => { onUpdateAnalise(a); setEditAnalise(null); } })),
+        showAnaliseForm && (React.createElement(AnaliseForm, { produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], focoPctAtual: talhao.focoPct, tabelaAtual: talhao.tabela, talhaoRef: talhao, onClose: () => setShowAnaliseForm(false), onSave: (a) => { onAddAnalise(talhao.id, a); setShowAnaliseForm(false); } })),
+        editAnalise && (React.createElement(AnaliseForm, { initial: editAnalise, produtividadeAtual: talhao.produtividade, tabelasLista: Object.values(tabelas || {}).filter((t) => t.customizada || !t.culturas || t.culturas.includes(talhao.cultura || "cafe_conilon")).map((t) => ({ id: t.id, nome: t.nome })), mesesFocoAtual: talhao.mesesFoco || [], focoPctAtual: talhao.focoPct, tabelaAtual: talhao.tabela, talhaoRef: talhao, onClose: () => setEditAnalise(null), onSave: (a) => { onUpdateAnalise(a); setEditAnalise(null); } })),
         showAdubacaoForm && (React.createElement(AdubacaoForm, { compras: comprasGlobais, talhao: talhao, talhoes: talhoes, onClose: () => setShowAdubacaoForm(false), onSave: (a) => {
                 if (a.multiplos) { onAddAdubacaoEmLote(a.registros); }
                 else { onAddAdubacao(talhao.id, a); }
@@ -5550,8 +5560,8 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
             focoAtivo && React.createElement("div", { className: "bg-[#eef3e8] border border-[#c9d6bb] rounded-lg px-3 py-2 mb-2" },
                 React.createElement("label", { className: "flex items-start gap-2 text-xs text-[#33422e]" },
                     React.createElement("input", { type: "checkbox", checked: usarFoco, onChange: (e) => setUsarFoco(e.target.checked), className: "mt-0.5" }),
-                    React.createElement("span", null, React.createElement("b", null, "Dar mais dose nos meses de foco do setor. "), "A quantidade digitada vale para a m\u00E9dia; os meses de foco recebem o dobro e os outros menos, mantendo o mesmo total.")),
-                usarFoco && (() => { const t0 = talhoes.find((x) => talhoesAlvo.includes(x.id) && x.mesesFoco && x.mesesFoco.length); const w = pesosPorMes(todasDatas, t0 ? t0.mesesFoco : []); return React.createElement("p", { className: "text-[11px] text-stone-600 mt-1" }, "Pesos por data: " + todasDatas.map((d, i) => MESES_ABREV[Number(String(d).slice(5, 7)) - 1] + " \u00D7" + fmtBR(w[i], 2)).join(" \u00B7 ")); })()),
+                    React.createElement("span", null, React.createElement("b", null, "Dar mais dose nos meses de foco do setor. "), "A quantidade digitada vale para a m\u00E9dia; os meses de foco recebem a porcentagem a mais definida no setor e os outros menos, mantendo o mesmo total.")),
+                usarFoco && (() => { const t0 = talhoes.find((x) => talhoesAlvo.includes(x.id) && x.mesesFoco && x.mesesFoco.length); const w = pesosPorMes(todasDatas, t0 ? t0.mesesFoco : [], t0 ? t0.focoPct : null); return React.createElement("p", { className: "text-[11px] text-stone-600 mt-1" }, "Pesos por data: " + todasDatas.map((d, i) => MESES_ABREV[Number(String(d).slice(5, 7)) - 1] + " \u00D7" + fmtBR(w[i], 2)).join(" \u00B7 ")); })()),
             React.createElement(AvisoIncompatibilidade, { conflitos: conflitosMistura, bloqueia: true }),
             React.createElement("p", { className: "text-[11px] text-stone-400 -mt-1 mb-3" },
                 "Se informar a quantidade, o agendamento entra na previs\u00E3o (sombra) da barra de Meta x aplicado e reserva a quantidade no estoque, at\u00E9 voc\u00EA marcar como conclu\u00EDdo."))),
@@ -5564,8 +5574,8 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
                 }
                 const registros = [];
                 talhoesAlvo.forEach((tid) => {
-                    const tFoco = (talhoes.find((x) => x.id === tid) || {}).mesesFoco;
-                    const pesos = (usarFoco && forma !== "defensivo") ? pesosPorMes(todasDatas, tFoco) : todasDatas.map(() => 1);
+                    const tObj = talhoes.find((x) => x.id === tid) || {}; const tFoco = tObj.mesesFoco;
+                    const pesos = (usarFoco && forma !== "defensivo") ? pesosPorMes(todasDatas, tFoco, tObj.focoPct) : todasDatas.map(() => 1);
                     todasDatas.forEach((d, di) => {
                         itens.forEach((it) => {
                             const dados = { ...montarDadosItem(it, d), id: uid(), talhaoId: tid };
@@ -9325,7 +9335,7 @@ function App() {
     const aplicarProdutividadeDaAnalise = (talhaoId, listaDepois, a) => {
         if (a.produtividadePrevista == null || !isFinite(Number(a.produtividadePrevista))) return;
         if (!listaDepois.every((x) => x.id === a.id || String(x.data) <= String(a.data))) return;
-        persistTalhoes(talhoes.map((t) => (t.id === talhaoId ? { ...t, produtividade: Number(a.produtividadePrevista), ...(a.tabela ? { tabela: a.tabela } : {}), ...(Array.isArray(a.mesesFoco) ? { mesesFoco: a.mesesFoco } : {}), ...(a.fimAdubacao && a.anoCiclo != null ? { fimAdubacao: { ...(t.fimAdubacao || {}), [String(a.anoCiclo)]: a.fimAdubacao } } : {}) } : t)));
+        persistTalhoes(talhoes.map((t) => (t.id === talhaoId ? { ...t, produtividade: Number(a.produtividadePrevista), ...(a.tabela ? { tabela: a.tabela } : {}), ...(Array.isArray(a.mesesFoco) ? { mesesFoco: a.mesesFoco } : {}), ...(a.focoPct != null ? { focoPct: a.focoPct } : {}), ...(a.fimAdubacao && a.anoCiclo != null ? { fimAdubacao: { ...(t.fimAdubacao || {}), [String(a.anoCiclo)]: a.fimAdubacao } } : {}) } : t)));
     };
     const addAnalise = (talhaoId, a) => { const atual = analises[talhaoId] || []; const nova = [a, ...atual]; persistAnalises({ ...analises, [talhaoId]: nova }); aplicarProdutividadeDaAnalise(talhaoId, nova, a); };
     const addAdubacao = (talhaoId, a) => { const atual = adubacoes[talhaoId] || []; persistAdubacoes({ ...adubacoes, [talhaoId]: [a, ...atual] }); };
