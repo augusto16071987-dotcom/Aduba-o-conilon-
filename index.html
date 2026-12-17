@@ -46,8 +46,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v203-fim-adubacao-na-analise";
-const APP_UPDATED_AT = "08/11/2026";
+const APP_VERSION = "build-2026-11-15-v205-chuva-meses-anteriores";
+const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -381,7 +381,20 @@ function classeNFoliar(n) {
         return 1;
     return 2;
 }
-function calcularRecomendacao(talhao, analise, tabelasDisponiveis) {
+/* Cálcio (todas as tabelas): dose pela análise de solo, faixas da planilha de
+   fertirrigação do Incaper — Ca (cmolc/dm³): <2 = 100; 2–3 = 75; 3–4 = 50; >4 = 0 kg/ha/ano. */
+function calcularRecomendacao(talhao, analise, tabelas) {
+    const r = calcularRecomendacaoBase(talhao, analise, tabelas);
+    if (r && r.porHa && r.total && r.porHa.ca == null && analise && analise.ca != null && isFinite(Number(analise.ca))) {
+        const ca = Number(analise.ca);
+        const dose = ca < 2 ? 100 : ca < 3 ? 75 : ca < 4 ? 50 : 0;
+        r.porHa = { ...r.porHa, ca: dose };
+        r.total = { ...r.total, ca: dose * (Number(talhao.area) || 0) };
+        r.caViaPlanilha = true;
+    }
+    return r;
+}
+function calcularRecomendacaoBase(talhao, analise, tabelasDisponiveis) {
     const tabelas = tabelasDisponiveis || TABELAS;
     const tabela = tabelas[talhao.tabela] || tabelas.procafe || TABELAS.procafe;
     const area = Number(talhao.area) || 0;
@@ -556,12 +569,13 @@ function quantidadeEmKg(a, areaHa, numPlantas) {
    lidos por compatibilidade, só que sem os micronutrientes. */
 const RE_FORMULACAO_NPK = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/;
 function calcularAplicado(adubacoes, areaHa, numPlantas) {
-    const total = { n: 0, p2o5: 0, k2o: 0, s: 0, zn: 0, cu: 0, mn: 0, b: 0, mg: 0 };
+    const total = { n: 0, p2o5: 0, k2o: 0, s: 0, zn: 0, cu: 0, mn: 0, b: 0, mg: 0, ca: 0 };
     let algumaContabilizada = false;
-    adubacoes.forEach((a) => {
-        const kg = quantidadeEmKg(a, areaHa, numPlantas);
+    adubacoes.forEach((a0) => {
+        const kg = quantidadeEmKg(a0, areaHa, numPlantas);
         if (kg == null)
             return;
+        const a = (a0.ca == null && a0.produto) ? comCaDoBase(a0.produto, a0) : a0;
         const temCampos = NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).some((nu) => a[nu.key] != null && a[nu.key] !== "");
         if (temCampos) {
             NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => {
@@ -677,7 +691,7 @@ function faltaDoCiclo(talhao, analisesDoTalhao, adubacoesDoTalhao, agendamentosD
     const aplicado = calcularAplicado(noCiclo(adubacoesDoTalhao, talhao, ano), area, plantas);
     const previsto = calcularPrevisto(noCiclo(agendamentosDoTalhao, talhao, ano), area, plantas);
     const falta = {}, meta = {};
-    ["n", "p2o5", "k2o", "s", "zn", "cu", "mn", "b"].forEach((k) => {
+    ["n", "p2o5", "k2o", "s", "zn", "cu", "mn", "b", "ca"].forEach((k) => {
         meta[k] = Number(r.total[k]) || 0;
         falta[k] = Math.max(0, meta[k] - (aplicado[k] || 0) - (previsto[k] || 0));
     });
@@ -694,7 +708,8 @@ const BASE_PRODUTOS = [
     { nome: "Ureia", tipo: "fertilizante", formulacao: "45-00-00", composicao: { n: 45 } },
     { nome: "Sulfato de Amônio", tipo: "fertilizante", formulacao: "20-00-00", composicao: { n: 20, s: 24 } },
     { nome: "Nitrato de Amônio", tipo: "fertilizante", formulacao: "32-00-00", composicao: { n: 32 } },
-    { nome: "Nitrato de Cálcio", tipo: "fertilizante", formulacao: "15-00-00", composicao: { n: 15 } },
+    { nome: "Nitrato de Cálcio", tipo: "fertilizante", formulacao: "15-00-00", composicao: { n: 15, ca: 19 } },
+    { nome: "Cloreto de Cálcio", tipo: "fertilizante", formulacao: "Ca 27%", composicao: { ca: 27 } },
     { nome: "Nitrato de Potássio (KNO3)", tipo: "fertilizante", formulacao: "13-00-44", composicao: { n: 13, k2o: 44 } },
     { nome: "Sulfato de Amônio e Potássio", tipo: "fertilizante", formulacao: "14-00-14", composicao: { n: 14, k2o: 14, s: 20 } },
     { nome: "MAP (Fosfato Monoamônico)", tipo: "fertilizante", formulacao: "11-52-00", composicao: { n: 11, p2o5: 52 } },
@@ -848,6 +863,7 @@ const NUTRIENTES_MICRO = [
     { key: "mn", label: "Mn", nomeCompleto: "Manganês" },
     { key: "b", label: "B", nomeCompleto: "Boro" },
     { key: "mg", label: "Mg", nomeCompleto: "Magnésio" },
+    { key: "ca", label: "Ca", nomeCompleto: "Cálcio" },
 ];
 /* Reforço: se a compra não tiver a composição preenchida (produto não
    estava no banco na hora da compra, ou o campo ficou em branco),
@@ -856,6 +872,16 @@ function composicaoDoBase(nomeProduto) {
     const alvo = (nomeProduto || "").trim().toLowerCase();
     const p = BASE_PRODUTOS.find((p) => p.nome.trim().toLowerCase() === alvo);
     return p ? p.composicao || null : null;
+}
+/* O cálcio foi acrescentado depois: compras/aplicações antigas de produtos do banco
+   (ex.: Nitrato de Cálcio 15% de N) não têm o Ca gravado. Completa pelo banco quando
+   o N bate com o do banco, para não errar em produtos de outra concentração. */
+function comCaDoBase(nomeProduto, comp) {
+    if (!comp || comp.ca != null) return comp;
+    const base = composicaoDoBase(nomeProduto);
+    if (!base || base.ca == null) return comp;
+    if (comp.n != null && Number(comp.n) !== Number(base.n)) return comp;
+    return { ...comp, ca: base.ca };
 }
 const PRAGAS_COMUNS = ["Broca-do-café", "Cercosporiose", "Ferrugem", "Ácaros", "Bicho-mineiro", "Nematoides", "Cochonilhas", "Mato / plantas daninhas", "Outro"];
 /* --------------------------- STORAGE ---------------------------
@@ -2909,7 +2935,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
     // concluído, o formulário abre já com data/produto preenchidos, faltando
     // só a quantidade — mas continua sendo um registro NOVO, não uma edição.
     const [data, setData] = useState(initial ? initial.data : (prefill && prefill.data) || new Date().toISOString().slice(0, 10));
-    const novoItem = () => ({ chave: uid(), produto: "", formulacao: "", quantidade: "", unidade: "kg", pesoSacoRef: 50, nutrientes: { n: "", p2o5: "", k2o: "", s: "", zn: "", cu: "", mn: "", b: "", mg: "" } });
+    const novoItem = () => ({ chave: uid(), produto: "", formulacao: "", quantidade: "", unidade: "kg", pesoSacoRef: 50, nutrientes: { n: "", p2o5: "", k2o: "", s: "", zn: "", cu: "", mn: "", b: "", mg: "", ca: "" } });
     const [itens, setItens] = useState(() => {
         const base = novoItem();
         if (initial) {
@@ -2931,7 +2957,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         const baseMatch = BASE_PRODUTOS.find((p) => p.nome.trim().toLowerCase() === (c.produto || "").trim().toLowerCase());
         const formulacao = c.formulacao || (baseMatch ? baseMatch.formulacao : "") || "";
         const temNaCompra = NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).some((nu) => c[nu.key] != null);
-        const comp = temNaCompra ? c : (composicaoDoBase(c.produto) || {});
+        const comp = comCaDoBase(c.produto, temNaCompra ? c : (composicaoDoBase(c.produto) || {}));
         const nutrientes = {};
         NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { nutrientes[nu.key] = comp[nu.key] != null ? String(comp[nu.key]) : ""; });
         setItens((prev) => prev.map((it, idx) => idx === i ? { ...it, formulacao, nutrientes, pesoSacoRef: c.pesoSaco || it.pesoSacoRef } : it));
@@ -2959,7 +2985,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         if (daCompra) {
             const formulacao = daCompra.formulacao || (baseMatch ? baseMatch.formulacao : "") || "";
             const temNaCompra = NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).some((nu) => daCompra[nu.key] != null);
-            const comp = temNaCompra ? daCompra : (composicaoDoBase(prefill.produto) || {});
+            const comp = comCaDoBase(prefill.produto, temNaCompra ? daCompra : (composicaoDoBase(prefill.produto) || {}));
             const nutrientes = {};
             NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { nutrientes[nu.key] = comp[nu.key] != null ? String(comp[nu.key]) : ""; });
             setItens((prev) => prev.map((it, idx) => idx === 0 ? { ...it, formulacao, nutrientes, pesoSacoRef: daCompra.pesoSaco || it.pesoSacoRef } : it));
@@ -3796,7 +3822,8 @@ function CompraForm({ onSave, onClose, initial, talhoes }) {
     const [mn, setMn] = useState(nutrienteInicial("mn"));
     const [b, setB] = useState(nutrienteInicial("b"));
     const [mg, setMg] = useState(nutrienteInicial("mg"));
-    const nutrientesState = { n: [n, setN], p2o5: [p2o5, setP2o5], k2o: [k2o, setK2o], s: [s, setS], zn: [zn, setZn], cu: [cu, setCu], mn: [mn, setMn], b: [b, setB], mg: [mg, setMg] };
+    const [caNut, setCaNut] = useState(nutrienteInicial("ca"));
+    const nutrientesState = { ca: [caNut, setCaNut], n: [n, setN], p2o5: [p2o5, setP2o5], k2o: [k2o, setK2o], s: [s, setS], zn: [zn, setZn], cu: [cu, setCu], mn: [mn, setMn], b: [b, setB], mg: [mg, setMg] };
     const aplicarComposicao = (comp) => {
         NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => {
             const [, setter] = nutrientesState[nu.key];
@@ -4342,7 +4369,7 @@ function CartaoRecomendacao({ talhao, talhoes, analise, adubacoes, agendamentos,
                 linha("Nitrogênio (N)", "kg", r.porHa.n, r.total.n),
                 r.tabela.temP ? (linha("Fósforo (P₂O₅)", "kg", r.porHa.p2o5, r.total.p2o5)) : (React.createElement("div", { className: "py-2 text-xs text-stone-400 border-b border-stone-100" }, "Esta tabela n\u00E3o estima P\u2082O\u2085 \u2014 use uma an\u00E1lise de solo espec\u00EDfica ou troque para a tabela Embrapa.")),
                 linha("Potássio (K₂O)", "kg", r.porHa.k2o, r.total.k2o),
-                r.tabela.metodoPlanilha && r.porHa.ca != null && linha("C\u00E1lcio (Ca)", "kg", r.porHa.ca, r.total.ca),
+                r.porHa.ca != null && (r.porHa.ca > 0 ? linha("C\u00E1lcio (Ca)" + (r.caViaPlanilha ? " \u2014 faixas do Incaper" : ""), "kg", r.porHa.ca, r.total.ca) : React.createElement("div", { className: "flex items-center justify-between py-2 border-b border-stone-100" }, React.createElement("span", { className: "text-stone-600 text-sm" }, "C\u00E1lcio (Ca)"), React.createElement("span", { className: "font-semibold text-[#4c6146] text-sm" }, "Teor adequado"))),
                 r.tabela.metodoPlanilha && r.porHa.mg != null && linha("Magn\u00E9sio (Mg)", "kg", r.porHa.mg, r.total.mg),
                 linhaMicro("Zinco (Zn)", analise.zn, r.porHa.zn, r.total.zn),
                 linhaMicro("Cobre (Cu)", analise.cu, r.porHa.cu, r.total.cu),
@@ -4364,6 +4391,7 @@ function CartaoRecomendacao({ talhao, talhoes, analise, adubacoes, agendamentos,
             React.createElement(BarraProgresso, { label: "Nitrog\u00EAnio (N)", meta: r.total.n, aplicado: aplicado.n, previsto: previsto.n, unidade: "kg" }),
             r.tabela.temP && React.createElement(BarraProgresso, { label: "F\u00F3sforo (P\u2082O\u2085)", meta: r.total.p2o5, aplicado: aplicado.p2o5, previsto: previsto.p2o5, unidade: "kg" }),
             React.createElement(BarraProgresso, { label: "Pot\u00E1ssio (K\u2082O)", meta: r.total.k2o, aplicado: aplicado.k2o, previsto: previsto.k2o, unidade: "kg" }),
+            r.total.ca > 0 && React.createElement(BarraProgresso, { label: "C\u00E1lcio (Ca) \u2014 ex.: nitrato de c\u00E1lcio", meta: r.total.ca, aplicado: aplicado.ca, previsto: previsto.ca, unidade: "kg" }),
             r.total.s > 0 && React.createElement(BarraProgresso, { label: "Enxofre (S)", meta: r.total.s, aplicado: aplicado.s, previsto: previsto.s, unidade: "kg" }),
             r.tabela.temMicro && (React.createElement(React.Fragment, null,
                 React.createElement("p", { className: "text-xs font-semibold text-stone-500 uppercase tracking-wide mt-3 mb-1" }, "Micronutrientes"),
@@ -5279,7 +5307,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
     const atualizarItem = (i, campo, valor) => setItens((prev) => prev.map((it, idx) => idx === i ? { ...it, [campo]: valor } : it));
     const escolherProdutoItem = (i, c) => {
         const temNaCompra = NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).some((nu) => c[nu.key] != null);
-        const comp = temNaCompra ? c : (composicaoDoBase(c.produto) || {});
+        const comp = comCaDoBase(c.produto, temNaCompra ? c : (composicaoDoBase(c.produto) || {}));
         const composicao = {};
         NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { if (comp[nu.key] != null) composicao[nu.key] = comp[nu.key]; });
         setItens((prev) => prev.map((it, idx) => idx === i ? { ...it, composicao, pesoSacoRef: c.pesoSaco || it.pesoSacoRef } : it));
@@ -5329,7 +5357,7 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
     const semAnaliseQtd = faltasAlvo.length - okFaltas.length;
     const areaFaltas = okFaltas.reduce((a, x) => a + (Number(x.t.area) || 0), 0);
     const faltaTot = {};
-    ["n", "p2o5", "k2o", "s", "zn", "cu", "mn", "b"].forEach((k) => { faltaTot[k] = okFaltas.reduce((a, x) => a + (x.f.falta[k] || 0), 0); });
+    ["n", "p2o5", "k2o", "s", "zn", "cu", "mn", "b", "ca"].forEach((k) => { faltaTot[k] = okFaltas.reduce((a, x) => a + (x.f.falta[k] || 0), 0); });
     const sugestaoItem = (it) => {
         if (!sugestaoAtiva || okFaltas.length === 0 || areaFaltas <= 0) return null;
         const comp = it.composicao || {};
@@ -5753,9 +5781,20 @@ function CartaoEpocasCafeicultor() {
 function CartaoChuva() {
     const hoje = new Date();
     const hojeISO = hoje.toISOString().slice(0, 10);
-    const ano = hoje.getFullYear();
-    const mes = hoje.getMonth();
+    const anoHoje = hoje.getFullYear();
+    const mesHoje = hoje.getMonth();
+    const [mesVisto, setMesVisto] = useState({ ano: anoHoje, mes: mesHoje });
+    const ano = mesVisto.ano;
+    const mes = mesVisto.mes;
+    const ehMesAtual = ano === anoHoje && mes === mesHoje;
     const [diaSelecionado, setDiaSelecionado] = useState(hojeISO);
+    const irParaMes = (delta) => {
+        const d = new Date(mesVisto.ano, mesVisto.mes + delta, 1);
+        if (d.getFullYear() > anoHoje || (d.getFullYear() === anoHoje && d.getMonth() > mesHoje)) return;
+        setMesVisto({ ano: d.getFullYear(), mes: d.getMonth() });
+        const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+        setDiaSelecionado(d.getFullYear() === anoHoje && d.getMonth() === mesHoje ? hojeISO : iso + "-01");
+    };
     const [chuvaUrl, setChuvaUrl] = useState(lerChuvaUrl());
     const [chuvaPlan, setChuvaPlan] = useState(lerChuvaCache());
     const [chuvaManual, setChuvaManual] = useState([]);
@@ -5810,7 +5849,11 @@ function CartaoChuva() {
                     React.createElement("span", { className: "flex items-center gap-2 font-semibold text-[#33628a] text-sm" },
                         React.createElement(Icon, { name: "droplet", size: 15 }),
                         "Chuva"),
-                    React.createElement("span", { className: "text-[11px] text-[#33628a]" }, MESES_NOME[mes] + " " + ano)),
+                    React.createElement("span", { className: "flex items-center gap-1 text-[#33628a]" },
+                        React.createElement("button", { type: "button", onClick: () => irParaMes(-1), "aria-label": "M\u00EAs anterior", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none" }, "\u2039"),
+                        React.createElement("span", { className: "text-[11px] font-semibold min-w-[92px] text-center" }, MESES_NOME[mes] + " " + ano),
+                        React.createElement("button", { type: "button", onClick: () => irParaMes(1), disabled: ehMesAtual, "aria-label": "Pr\u00F3ximo m\u00EAs", className: "w-7 h-7 rounded-full bg-white/70 font-bold text-base leading-none " + (ehMesAtual ? "opacity-30" : "") }, "\u203A"))),
+                !ehMesAtual && React.createElement("button", { type: "button", onClick: () => { setMesVisto({ ano: anoHoje, mes: mesHoje }); setDiaSelecionado(hojeISO); }, className: "text-[11px] font-semibold text-[#33628a] underline" }, "Voltar para o m\u00EAs atual"),
                 React.createElement("div", { className: "grid grid-cols-3 gap-2" },
                     tileChuva("Hoje", fmtMm(mmHojeChuva) + " mm", hojeISO in chuvaPorDia ? "" : "sem chuva"),
                     tileChuva(MESES_NOME[mes], fmtMm(mmMes) + " mm", diasChuvaMes + (diasChuvaMes === 1 ? " dia com chuva" : " dias com chuva")),
