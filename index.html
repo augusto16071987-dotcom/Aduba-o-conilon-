@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v208-corrige-fertirrigacao";
+const APP_VERSION = "build-2026-11-15-v209-aviso-mesmo-dia-sem-bloquear";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5253,13 +5253,29 @@ function conflitosDaMistura(nomes, outros) {
     };
     const lista = (nomes || []).filter((x) => x && String(nomeDe(x) || "").trim());
     for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) add(lista[i], lista[j], "");
-    lista.forEach((a) => (outros || []).forEach((o) => add(a, { nome: o.nome, comp: o.comp }, o.onde)));
+    // produtos já agendados no mesmo dia (outros agendamentos): avisa, mas não bloqueia,
+    // porque podem ser em horários/tanques diferentes. Agrupa por par + data (lista os setores).
+    const grupos = {};
+    lista.forEach((A) => (outros || []).forEach((o) => {
+        const nv = nivelEntre(classificarQuimica(nomeDe(A), compDe(A)), classificarQuimica(o.nome, o.comp));
+        if (!nv) return;
+        const ch = [semAcentoMin(nomeDe(A)), semAcentoMin(o.nome)].sort().join("|") + "|" + (o.quando || "") + "|" + nv;
+        if (!grupos[ch]) { grupos[ch] = { a: nomeDe(A), b: o.nome, nivel: nv, onde: o.quando || "", setores: [], externo: true }; out.push(grupos[ch]); }
+        if (o.setor && grupos[ch].setores.indexOf(o.setor) < 0) grupos[ch].setores.push(o.setor);
+    }));
     return out;
 }
 function AvisoIncompatibilidade({ conflitos, bloqueia }) {
     if (!conflitos || conflitos.length === 0) return null;
+    const externos = conflitos.filter((c) => c.externo);
+    conflitos = conflitos.filter((c) => !c.externo);
     const verm = conflitos.filter((c) => c.nivel === "v"), amar = conflitos.filter((c) => c.nivel === "c");
     return React.createElement("div", { className: "mb-3 space-y-2" },
+        externos.length > 0 && React.createElement("div", { className: "bg-[#fff1e6] border-2 border-[#e57c1f] rounded-xl px-3 py-2.5" },
+            React.createElement("p", { className: "text-sm font-extrabold text-[#a14d00]" }, "\u26A0\uFE0F J\u00E1 tem produto agendado que n\u00E3o pode misturar"),
+            externos.map((c, i) => React.createElement("p", { key: i, className: "text-xs text-[#a14d00] mt-1" },
+                React.createElement("b", null, c.a + " + " + c.b), " \u2014 " + c.onde + (c.setores.length ? " (" + c.setores.join(", ") + ")" : "") + (c.nivel === "v" ? ". Reagem e formam precipitado." : ". Solubilidade reduzida."))),
+            React.createElement("p", { className: "text-[11px] font-semibold text-[#a14d00] mt-1.5" }, "Pode salvar, mas n\u00E3o coloque os dois no mesmo tanque: aplique em hor\u00E1rios ou tanques separados.")),
         verm.length > 0 && React.createElement("div", { className: "bg-[#fdecea] border-2 border-[#c62828] rounded-xl px-3 py-2.5" },
             React.createElement("p", { className: "text-sm font-extrabold text-[#b3261e]" }, "\uD83D\uDEAB Produtos incompat\u00EDveis na mesma calda"),
             verm.map((c, i) => React.createElement("p", { key: i, className: "text-xs text-[#b3261e] mt-1" },
@@ -5378,9 +5394,9 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
     const checarMistura = temProduto && forma !== "defensivo";
     // "agendamentos" chega como mapa { talhaoId: [..] } (ou como lista): junta tudo numa lista só
     const agendamentosEmLista = Array.isArray(agendamentos) ? agendamentos : Object.keys(agendamentos || {}).reduce((acc, tid) => acc.concat((agendamentos[tid] || []).map((x) => ({ ...x, talhaoId: x.talhaoId || tid }))), []);
-    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? agendamentosEmLista.filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, comp: { n: a.n, p2o5: a.p2o5, k2o: a.k2o, s: a.s, mg: a.mg, zn: a.zn, cu: a.cu, mn: a.mn, b: a.b }, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
+    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? agendamentosEmLista.filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, comp: { n: a.n, p2o5: a.p2o5, k2o: a.k2o, s: a.s, mg: a.mg, zn: a.zn, cu: a.cu, mn: a.mn, b: a.b }, quando: "j\u00E1 agendado em " + dataBRcurta(a.data), setor: ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
     const conflitosMistura = checarMistura ? conflitosDaMistura(itens.map((it) => ({ nome: it.produto, comp: it.composicao })), outrosNaCalda) : [];
-    const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
+    const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v" && !c.externo);
     const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0 && !temBloqueioMistura;
     const totalRegistros = talhoesAlvo.length * todasDatas.length * itens.length;
     return (React.createElement(Modal, { title: initial ? "Editar agendamento" : "Agendar aplicação", onClose: onClose },
