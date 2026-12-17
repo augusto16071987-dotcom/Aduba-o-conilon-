@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v206-chuva-grafico-anual";
+const APP_VERSION = "build-2026-11-15-v207-chuva-no-calendario";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5945,6 +5945,8 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
     useEffect(() => { loadListSincronizado("chuva_manual").then((l) => setChuvaManual(Array.isArray(l) ? l : [])); }, []);
     useEffect(() => { if (chuvaUrl) atualizarChuva(chuvaUrl); }, [chuvaUrl]);
     const salvarChuvaManual = (lista) => { setChuvaManual(lista); saveList("chuva_manual", lista); };
+    const [showChuvaForm, setShowChuvaForm] = useState(false);
+    const [editandoChuva, setEditandoChuva] = useState(null);
     const nomeTalhao = (id) => { const t = talhoes.find((x) => x.id === id); return t ? t.nome : "Talhão removido"; };
     const labelForma = (f) => (FORMAS_APLICACAO.find(([k]) => k === f) || [null, f])[1];
     const fmtNum = (n) => (Number(n) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
@@ -6112,8 +6114,19 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
                 ].map(([icone, cor, texto]) => (React.createElement("span", { key: texto, className: "flex items-center gap-1" },
                     React.createElement("span", { style: { color: cor } }, React.createElement(Icon, { name: icone, size: 12 })),
                     texto)))),
-            React.createElement("p", { className: "text-[11px] text-[#33628a] px-1 -mt-1" }, "Número azul no dia = chuva em mm. Pra lançar chuva ou conectar o pluviômetro: Início > aba Tempo."),
+            React.createElement("p", { className: "text-[11px] text-[#33628a] px-1 -mt-1" }, "Número azul no dia = chuva em mm. Toque no dia para ver, lançar ou editar a chuva. O pluviômetro se conecta em Início > aba Tempo."),
             React.createElement("p", { className: "text-xs font-semibold tracking-wide text-stone-500 uppercase px-1 pt-2" }, new Date(diaSelecionado + "T00:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })),
+            (() => {
+                const mmCal = chuvaPorDia[diaSelecionado];
+                const manualCal = chuvaManual.find((c) => c.data === diaSelecionado);
+                return React.createElement("div", { className: "bg-[#eaf2f8] border border-[#c9dced] rounded-2xl shadow-sm p-3" },
+                    React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                        React.createElement("span", { className: "flex items-center gap-2 font-semibold text-[#33628a] text-sm min-w-0" },
+                            React.createElement(Icon, { name: "droplet", size: 15 }),
+                            mmCal != null ? React.createElement("span", null, "Chuva: ", React.createElement("b", null, fmtMm(mmCal) + " mm"), React.createElement("span", { className: "text-[11px] font-normal text-stone-500" }, origemChuva[diaSelecionado] === "manual" ? " \u00B7 lan\u00E7ada por voc\u00EA" : " \u00B7 pluvi\u00F4metro")) : React.createElement("span", { className: "font-normal text-stone-600" }, "Sem chuva registrada")),
+                        manualCal ? React.createElement(AcoesRegistro, { onEdit: () => { setEditandoChuva(manualCal); setShowChuvaForm(true); }, onDelete: () => { salvarChuvaManual(chuvaManual.filter((c) => c.id !== manualCal.id)); enviarChuvaManual(chuvaUrl, manualCal.data, null); }, confirmMsg: "Apagar a chuva lan\u00E7ada neste dia?" }) : React.createElement("button", { type: "button", onClick: () => { setEditandoChuva(null); setShowChuvaForm(true); }, className: "shrink-0 text-xs font-semibold text-white bg-[#33628a] rounded-full px-3 py-1.5" }, "+ Lan\u00E7ar chuva")),
+                    mmCal != null && mmCal >= limiteChuva && React.createElement("p", { className: "text-xs text-[#7a4a12] bg-[#fdf3e0] border border-[#f0d9a8] rounded-lg px-3 py-2 mt-2" }, "Choveu " + fmtMm(mmCal) + " mm, acima do limite de " + fmtMm(limiteChuva) + " mm \u2014 d\u00E1 pra pular a irriga\u00E7\u00E3o deste dia."));
+            })(),
             carenciasAtivas.length > 0 && (React.createElement("div", { className: "bg-white border border-stone-200 rounded-2xl shadow-sm p-3 space-y-3" },
                 React.createElement("p", { className: "text-sm font-bold text-stone-700 flex items-center gap-1.5" }, "\u23F3 Car\u00EAncia em andamento"),
                 carenciasAtivas.map((c) => {
@@ -6128,7 +6141,7 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
                             React.createElement("div", { className: "h-full rounded-full", style: { width: Math.round(frac * 100) + "%", background: cor, transition: "width .4s" } })),
                         React.createElement("p", { className: "text-[11px] text-stone-500 mt-0.5" }, c.talhoes.join(", ") + " \u00B7 car\u00EAncia de " + c.dias + " dias \u00B7 libera em " + fimTxt));
                 }))),
-            eventosDoDia.length === 0 && (React.createElement("p", { className: "text-center text-stone-400 text-sm py-6" }, "Nada registrado ou agendado neste dia.")),
+            eventosDoDia.length === 0 && chuvaPorDia[diaSelecionado] == null && (React.createElement("p", { className: "text-center text-stone-400 text-sm py-6" }, "Nada registrado ou agendado neste dia.")),
             eventosDoDia.map((ev, i) => (React.createElement("div", { key: i, className: "bg-white border border-stone-200 rounded-2xl shadow-sm p-3" },
                 React.createElement("div", { className: "flex items-center justify-between gap-2" },
                     React.createElement("span", { className: "flex items-center gap-2 font-semibold text-stone-800 text-sm min-w-0" },
@@ -6160,6 +6173,15 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
                 ev.item.obs && React.createElement("p", { className: "text-xs text-stone-400 italic mt-0.5" }, ev.item.obs)))),
             React.createElement("p", { className: "text-xs text-stone-400 px-1" }, "Ao marcar um agendamento como \"Conclu\u00EDdo\", ele vira um registro de verdade no hist\u00F3rico do talh\u00E3o (com custo) e sai desta lista."),
             React.createElement(CartaoEpocasCafeicultor, null)),
+        showChuvaForm && (React.createElement(ChuvaForm, { dataInicial: diaSelecionado, inicial: editandoChuva, onClose: () => { setShowChuvaForm(false); setEditandoChuva(null); }, onSave: (c) => {
+                const semEsse = chuvaManual.filter((x) => x.id !== c.id && x.data !== c.data);
+                salvarChuvaManual([...semEsse, c]);
+                if (editandoChuva && editandoChuva.data !== c.data) enviarChuvaManual(chuvaUrl, editandoChuva.data, null);
+                enviarChuvaManual(chuvaUrl, c.data, Number(c.mm) || 0);
+                setShowChuvaForm(false);
+                setEditandoChuva(null);
+                setDiaSelecionado(c.data);
+            } })),
         showForm && (React.createElement(AgendamentoForm, { talhoes: talhoes, compras: compras, analises: analises, adubacoes: adubacoes, agendamentos: agendamentos, tabelas: tabelas, dataInicial: diaSelecionado, onClose: () => setShowForm(false), onSave: (a) => {
                 if (a.multiplos) {
                     onAddAgendamentoEmLote(a.registros);
