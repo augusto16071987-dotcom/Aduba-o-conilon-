@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v210-foco-em-porcentagem";
+const APP_VERSION = "build-2026-11-15-v211-foco-padrao-25";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -2705,7 +2705,7 @@ function TalhaoForm({ onSave, onClose, initial, tabelas }) {
 /* Meses de foco: nos meses marcados a dose sobe X% (100 = o dobro) em relação aos outros; o total do ano não muda. */
 const MESES_ABREV = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 function pesosPorMes(datas, mesesFoco, pct) {
-    const extra = (pct == null || !isFinite(Number(pct))) ? 100 : Math.max(0, Number(pct));
+    const extra = (pct == null || !isFinite(Number(pct))) ? 25 : Math.max(0, Number(pct));
     const foco = (mesesFoco || []).map(Number);
     if (!foco.length || !datas || datas.length < 2) return (datas || []).map(() => 1);
     const w = datas.map((d) => (foco.includes(Number(String(d).slice(5, 7))) ? 1 + extra / 100 : 1));
@@ -2738,7 +2738,7 @@ function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual
     const fimInvalido = !!(fimAdub && data && fimAdub < data);
     const [tabelaSel, setTabelaSel] = useState(initial && initial.tabela ? initial.tabela : (tabelaAtual || ""));
     const [mesesFoco, setMesesFoco] = useState(initial && Array.isArray(initial.mesesFoco) ? initial.mesesFoco : (mesesFocoAtual || []));
-    const [focoPct, setFocoPct] = useState(initial && initial.focoPct != null ? String(initial.focoPct) : (focoPctAtual != null ? String(focoPctAtual) : "100"));
+    const [focoPct, setFocoPct] = useState(initial && initial.focoPct != null ? String(initial.focoPct) : (focoPctAtual != null ? String(focoPctAtual) : "25"));
     const alternarMes = (m) => setMesesFoco((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)));
     const [prod, setProd] = useState(() => { const v = initial && initial.produtividadePrevista != null ? initial.produtividadePrevista : produtividadeAtual; return v != null && v !== "" ? String(v) : ""; });
     const [importando, setImportando] = useState(false);
@@ -2873,7 +2873,7 @@ function AnaliseForm({ onSave, onClose, initial, produtividadeAtual, tabelaAtual
         React.createElement(Field, { label: "Observa\u00E7\u00F5es" },
             React.createElement("textarea", { className: inputCls, rows: 2, placeholder: "Alguma anota\u00E7\u00E3o extra (opcional)", value: obs, onChange: (e) => setObs(e.target.value) })),
         React.createElement(PrimaryBtn, { disabled: !valido, onClick: () => onSave({
-                tabela: tabelaSel || null, mesesFoco, focoPct: focoPct !== "" ? Number(focoPct) : 100, fimAdubacao: fimAdub || null, anoCiclo: cicloDaColeta,
+                tabela: tabelaSel || null, mesesFoco, focoPct: focoPct !== "" ? Number(focoPct) : 25, fimAdubacao: fimAdub || null, anoCiclo: cicloDaColeta,
                 id: initial ? initial.id : uid(), data, extrator, p: Number(p), k: Number(k), produtividadePrevista: Number(prod),
                 nFoliar: nFoliar !== "" ? Number(nFoliar) : null,
                 ph: ph !== "" ? Number(ph) : null, ca: ca !== "" ? Number(ca) : null,
