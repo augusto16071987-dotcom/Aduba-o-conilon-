@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v207-chuva-no-calendario";
+const APP_VERSION = "build-2026-11-15-v208-corrige-fertirrigacao";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5376,7 +5376,9 @@ function AgendamentoForm({ onSave, onClose, initial, dataInicial, talhoes, compr
     const [usarFoco, setUsarFoco] = useState(true);
     const focoAtivo = !initial && forma !== "defensivo" && todasDatas.length > 1 && talhoesAlvo.some((tid) => { const t = talhoes.find((x) => x.id === tid); return t && t.mesesFoco && t.mesesFoco.length > 0; });
     const checarMistura = temProduto && forma !== "defensivo";
-    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? (agendamentos || []).filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, comp: { n: a.n, p2o5: a.p2o5, k2o: a.k2o, s: a.s, mg: a.mg, zn: a.zn, cu: a.cu, mn: a.mn, b: a.b }, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
+    // "agendamentos" chega como mapa { talhaoId: [..] } (ou como lista): junta tudo numa lista só
+    const agendamentosEmLista = Array.isArray(agendamentos) ? agendamentos : Object.keys(agendamentos || {}).reduce((acc, tid) => acc.concat((agendamentos[tid] || []).map((x) => ({ ...x, talhaoId: x.talhaoId || tid }))), []);
+    const outrosNaCalda = (checarMistura && (forma === "fertirrigacao" || forma === "foliar")) ? agendamentosEmLista.filter((a) => !a.concluido && a.forma === forma && a.produto && todasDatas.includes(a.data) && talhoesAlvo.includes(a.talhaoId) && (!initial || a.id !== initial.id)).map((a) => ({ nome: a.produto, comp: { n: a.n, p2o5: a.p2o5, k2o: a.k2o, s: a.s, mg: a.mg, zn: a.zn, cu: a.cu, mn: a.mn, b: a.b }, onde: "j\u00E1 agendado em " + dataBRcurta(a.data) + " \u2014 " + ((talhoes.find((t) => t.id === a.talhaoId) || {}).nome || "") })) : [];
     const conflitosMistura = checarMistura ? conflitosDaMistura(itens.map((it) => ({ nome: it.produto, comp: it.composicao })), outrosNaCalda) : [];
     const temBloqueioMistura = conflitosMistura.some((c) => c.nivel === "v");
     const valido = data && (!temProduto || itens.every((it) => it.produto.trim())) && (todosOsTalhoes ? talhoesAlvo.length > 0 : talhaoId) && todasDatas.length > 0 && !temBloqueioMistura;
