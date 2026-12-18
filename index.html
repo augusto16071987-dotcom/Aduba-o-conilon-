@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v212-menu-em-abas";
+const APP_VERSION = "build-2026-11-15-v213-setas-nas-abas";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -9098,6 +9098,18 @@ function App() {
     const [abaInicio, setAbaInicioState] = useState(() => { try { const v = localStorage.getItem(STORAGE_PREFIX + "aba_inicio"); return ["inicio", "calendario", "cafe", "tempo", "financeiro", "relatorio", "calculadora"].indexOf(v) >= 0 ? v : "inicio"; } catch (e) { return "inicio"; } });
     const setAbaInicio = (v) => { setAbaInicioState(v); try { localStorage.setItem(STORAGE_PREFIX + "aba_inicio", v); } catch (e) { } };
     const aba = abaInicio;
+    // setas do menu de abas: só aparecem quando ainda tem o que rolar naquele lado
+    const atualizarSetasAbas = () => { try {
+        const el = document.getElementById("tablist-home"); if (!el) return;
+        const esq = document.getElementById("tab-seta-esq"), dir = document.getElementById("tab-seta-dir");
+        if (esq) esq.style.opacity = el.scrollLeft > 4 ? "1" : "0";
+        if (esq) esq.style.pointerEvents = el.scrollLeft > 4 ? "auto" : "none";
+        const fim = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+        if (dir) dir.style.opacity = fim ? "0" : "1";
+        if (dir) dir.style.pointerEvents = fim ? "none" : "auto";
+    } catch (e) { } };
+    const rolarAbas = (sentido) => { try { const el = document.getElementById("tablist-home"); if (el) el.scrollBy({ left: sentido * Math.max(120, el.clientWidth * 0.6), behavior: "smooth" }); } catch (e) { } };
+    useEffect(() => { const t = setTimeout(atualizarSetasAbas, 350); return () => clearTimeout(t); }, [abaInicio, loaded]);
     useEffect(() => { try { const el = document.getElementById("tab-" + abaInicio); if (el && el.scrollIntoView) el.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) { } }, [abaInicio, loaded]);
     const [editTalhao, setEditTalhao] = useState(null);
     const [showCalculadoras, setShowCalculadoras] = useState(false);
@@ -9522,7 +9534,10 @@ function App() {
                             React.createElement(Icon, { name: "settings", size: 20 })))),
                 React.createElement("p", { className: "text-[#cdd7c4] text-sm mt-1" }, "Controle de talh\u00F5es, an\u00E1lises, pragas e aduba\u00E7\u00E3o da sua lavoura"),
                 aba !== "cafe" && React.createElement("div", { className: "mt-3" }, React.createElement(AvisoPrecoCafe, { talhoes: talhoes, onAbrir: () => setAbaInicio("cafe") })),
-                React.createElement("div", { className: "flex mt-3 -mx-1 overflow-x-auto", style: { scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }, role: "tablist" }, [["inicio", "\uD83C\uDFE0", "In\u00EDcio"], ["calendario", "\uD83D\uDCC5", "Calend\u00E1rio"], ["cafe", "BOLSA", "Pre\u00E7o"], ["tempo", "\uD83C\uDF24\uFE0F", "Tempo"], ["financeiro", "\uD83D\uDCB0", "Financeiro"], ["relatorio", "\uD83D\uDCCA", "Relat\u00F3rio"], ["calculadora", "\uD83E\uDDEE", "Calculadora"]].map(([id, em, nome]) => React.createElement("button", { key: id, id: "tab-" + id, type: "button", role: "tab", "aria-selected": aba === id, onClick: () => setAbaInicio(id), className: "shrink-0 min-w-[84px] px-1 flex flex-col items-center gap-0.5 pt-1 pb-1.5 border-b-[3px] relative " + (aba === id ? "border-white text-white" : "border-transparent text-[#a9b79e]") },
+                React.createElement("div", { className: "relative mt-3" },
+                    React.createElement("button", { id: "tab-seta-esq", type: "button", onClick: () => rolarAbas(-1), "aria-label": "Abas anteriores", style: { opacity: 0, pointerEvents: "none", left: -4, background: "linear-gradient(90deg, rgba(36,46,31,.95), rgba(36,46,31,0))" }, className: "absolute top-0 bottom-1.5 w-8 z-10 flex items-center justify-center text-white text-2xl font-bold transition-opacity "}, "\u2039"),
+                    React.createElement("button", { id: "tab-seta-dir", type: "button", onClick: () => rolarAbas(1), "aria-label": "Mais abas", style: { right: -4, background: "linear-gradient(270deg, rgba(36,46,31,.95), rgba(36,46,31,0))" }, className: "absolute top-0 bottom-1.5 w-8 z-10 flex items-center justify-center text-white text-2xl font-bold transition-opacity "}, "\u203A"),
+                    React.createElement("div", { id: "tablist-home", onScroll: atualizarSetasAbas, className: "flex -mx-1 overflow-x-auto", style: { scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }, role: "tablist" }, [["inicio", "\uD83C\uDFE0", "In\u00EDcio"], ["calendario", "\uD83D\uDCC5", "Calend\u00E1rio"], ["cafe", "BOLSA", "Pre\u00E7o"], ["tempo", "\uD83C\uDF24\uFE0F", "Tempo"], ["financeiro", "\uD83D\uDCB0", "Financeiro"], ["relatorio", "\uD83D\uDCCA", "Relat\u00F3rio"], ["calculadora", "\uD83E\uDDEE", "Calculadora"]].map(([id, em, nome]) => React.createElement("button", { key: id, id: "tab-" + id, type: "button", role: "tab", "aria-selected": aba === id, onClick: () => setAbaInicio(id), className: "shrink-0 min-w-[84px] px-1 flex flex-col items-center gap-0.5 pt-1 pb-1.5 border-b-[3px] relative " + (aba === id ? "border-white text-white" : "border-transparent text-[#a9b79e]") },
                     React.createElement("span", { className: "text-lg leading-none h-[27px] flex items-center" }, em === "BOLSA" ? React.createElement("svg", { width: 32, height: 27, viewBox: "0 0 26 22", "aria-hidden": "true" },
                         React.createElement("g", { transform: "rotate(-35 10 12)" },
                             React.createElement("ellipse", { cx: 10, cy: 12, rx: 8, ry: 5.6, fill: "#8a5a36" }),
@@ -9530,7 +9545,7 @@ function App() {
                         React.createElement("circle", { cx: 19.5, cy: 7, r: 6, fill: "#e7b93c" }),
                         React.createElement("text", { x: 19.5, y: 10.4, textAnchor: "middle", fontSize: 9, fontWeight: 700, fill: "#5a3d00", fontFamily: "sans-serif" }, "$")) : em),
                     React.createElement("span", { className: "text-[11px] font-semibold" }, nome),
-                    ((id === "calendario" && atrasados.length > 0) || (id === "financeiro" && nAlertasEstoque > 0)) && React.createElement("span", { className: "absolute top-0 right-[18%] w-2.5 h-2.5 rounded-full bg-[#e0573d]" }))))),
+                    ((id === "calendario" && atrasados.length > 0) || (id === "financeiro" && nAlertasEstoque > 0)) && React.createElement("span", { className: "absolute top-0 right-[18%] w-2.5 h-2.5 rounded-full bg-[#e0573d]" })))))),
             aba === "calendario" && React.createElement(CalendarioScreen, { embutido: true, avisosAtraso: atrasados, avisosHoje: paraHoje, permissaoNotificacao: permissaoNotificacao, pedirPermissaoNotificacao: pedirPermissaoNotificacao, talhoes: talhoes, analises: analises, tabelas: todasTabelas, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, compras: compras, onAddAgendamento: addAgendamento, onAddAgendamentoEmLote: addAgendamentoEmLote, onAddAdubacao: addAdubacao, onAddAdubacaoEmLote: addAdubacaoEmLote, onUpdateAgendamento: updateAgendamento, onDeleteAgendamento: deleteAgendamento, onAddDefensivo: addDefensivo, onUpdateAdubacao: updateAdubacao, onDeleteAdubacao: deleteAdubacao, onBack: () => setAbaInicio("inicio") }),
             aba === "financeiro" && React.createElement(ComprasScreen, { embutido: true, compras: compras, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, talhoes: talhoes, onAdd: addCompra, onUpdate: updateCompra, onDelete: deleteCompra, receitas: receitas, onAddReceita: addReceita, onAddReceitaEmLote: addReceitaEmLote, onUpdateReceita: updateReceita, onDeleteReceita: deleteReceita, onAddDespesaEmLote: addDespesaEmLote, onBack: () => setAbaInicio("inicio") }),
             aba === "relatorio" && React.createElement(RelatorioFinanceiroScreen, { embutido: true, talhoes: talhoes, adubacoes: adubacoes, ocorrencias: ocorrencias, defensivos: defensivos, receitas: receitas, despesas: despesas, compras: compras, onBack: () => setAbaInicio("inicio") }),
