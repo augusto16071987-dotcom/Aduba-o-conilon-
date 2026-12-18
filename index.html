@@ -46,7 +46,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v211-foco-padrao-25";
+const APP_VERSION = "build-2026-11-15-v212-menu-em-abas";
 const APP_UPDATED_AT = "17/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -5151,12 +5151,12 @@ function CalculadoraFertirrigacao({ talhoes }) {
             } }))));
 }
 /* ---- Tela das calculadoras ---- */
-function CalculadorasScreen({ talhoes, onBack }) {
+function CalculadorasScreen({ talhoes, embutido, onBack }) {
     const [tab, setTab] = useState("solo");
     useEffect(() => { window.scrollTo(0, 0); }, [tab]);
     const TITULOS = { solo: "Recomendação via Solo", foliar: "Recomendação Foliar", fertirrigacao: "Recomendação via Fertirrigação" };
     return (React.createElement("div", { className: "pb-24" },
-        React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
+        embutido ? null : React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
             React.createElement("button", { onClick: onBack, className: "flex items-center gap-1 text-[#cdd7c4] text-sm mb-3" },
                 React.createElement(Icon, { name: "chevronLeft", size: 18 }),
                 " Voltar"),
@@ -5951,7 +5951,7 @@ function CartaoChuva() {
             } })),
     ));
 }
-function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, despesas, agendamentos, compras, onAddAgendamento, onAddAgendamentoEmLote, onAddAdubacao, onAddAdubacaoEmLote, onAddDefensivo, onUpdateAgendamento, onDeleteAgendamento, onUpdateAdubacao, onDeleteAdubacao, onBack }) {
+function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, despesas, agendamentos, compras, onAddAgendamento, onAddAgendamentoEmLote, onAddAdubacao, onAddAdubacaoEmLote, onAddDefensivo, onUpdateAgendamento, onDeleteAgendamento, onUpdateAdubacao, onDeleteAdubacao, avisosAtraso, avisosHoje, permissaoNotificacao, pedirPermissaoNotificacao, embutido, onBack }) {
     const [showForm, setShowForm] = useState(false);
     const [editando, setEditando] = useState(null);
     const [editandoIrrigacao, setEditandoIrrigacao] = useState(null);
@@ -6097,7 +6097,7 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
         React.createElement("p", { className: "text-base font-bold text-stone-800 leading-tight" }, val),
         React.createElement("p", { className: "text-[10px] text-stone-500 truncate" }, sub || "\u00A0"));
     return (React.createElement("div", { className: "pb-24" },
-        React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
+        embutido ? null : React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
             React.createElement("button", { onClick: onBack, className: "flex items-center gap-1 text-[#cdd7c4] text-sm mb-3" },
                 React.createElement(Icon, { name: "chevronLeft", size: 18 }),
                 " Voltar"),
@@ -6105,6 +6105,24 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
                 React.createElement(Icon, { name: "calendar", size: 20 }),
                 " Calend\u00E1rio de Aplica\u00E7\u00F5es")),
         React.createElement("div", { className: "px-4 mt-4 space-y-3" },
+            (avisosAtraso || []).length > 0 && (React.createElement("div", { className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3" },
+                React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
+                    React.createElement(Icon, { name: "alert", size: 13 }),
+                    avisosAtraso.length === 1 ? "1 aplica\u00E7\u00E3o atrasada" : avisosAtraso.length + " aplica\u00E7\u00F5es atrasadas"),
+                avisosAtraso.slice(0, 5).map((a, i) => (React.createElement("button", { key: a.id || i, type: "button", onClick: () => { setAno(Number(a.data.slice(0, 4))); setMes(Number(a.data.slice(5, 7)) - 1); setDiaSelecionado(a.data); }, className: "block w-full text-left text-xs text-[#8a3a29] py-0.5" },
+                    "\u2022 ", a.talhaoNome, " \u2014 ", a.produto || (FORMAS_APLICACAO.find(([k]) => k === a.forma) || [null, a.forma])[1], " (", new Date(a.data + "T00:00:00").toLocaleDateString("pt-BR"), ")"))),
+                avisosAtraso.length > 5 && React.createElement("p", { className: "text-xs text-[#8a3a29]" }, "\u2022 e mais ", avisosAtraso.length - 5, "..."),
+                React.createElement("p", { className: "text-[11px] text-[#a8442f] mt-1 font-semibold" }, "Toque numa linha para ir at\u00E9 o dia"))),
+            (avisosHoje || []).length > 0 && (React.createElement("div", { className: "w-full text-left bg-[#e9f0f7] border border-[#c9dced] rounded-2xl p-3" },
+                React.createElement("p", { className: "text-xs font-bold text-[#2d5a7a] mb-1 flex items-center gap-1" },
+                    React.createElement(Icon, { name: "calendar", size: 13 }),
+                    avisosHoje.length === 1 ? "1 aplica\u00E7\u00E3o agendada pra hoje" : avisosHoje.length + " aplica\u00E7\u00F5es agendadas pra hoje"),
+                avisosHoje.slice(0, 5).map((a, i) => (React.createElement("p", { key: a.id || i, className: "text-xs text-[#2d5a7a]" },
+                    "\u2022 ", a.talhaoNome, " \u2014 ", a.produto || (FORMAS_APLICACAO.find(([k]) => k === a.forma) || [null, a.forma])[1]))),
+                avisosHoje.length > 5 && React.createElement("p", { className: "text-xs text-[#2d5a7a]" }, "\u2022 e mais ", avisosHoje.length - 5, "..."))),
+            permissaoNotificacao === "default" && pedirPermissaoNotificacao && (React.createElement("button", { onClick: pedirPermissaoNotificacao, className: "w-full flex items-center justify-center gap-2 border border-dashed border-[#9fb08f] text-[#33422e] rounded-xl py-2.5 text-xs font-semibold" },
+                React.createElement(Icon, { name: "alert", size: 14 }),
+                " Ativar avisos de atraso neste aparelho")),
             React.createElement("button", { onClick: () => setShowForm(true), disabled: talhoes.length === 0, className: "w-full flex items-center justify-center gap-2 bg-[#33422e] text-white rounded-xl py-3 text-sm font-semibold active:bg-[#252f20] disabled:opacity-50" },
                 React.createElement(Icon, { name: "plus", size: 18 }),
                 " Agendar aplica\u00E7\u00E3o"),
@@ -6321,7 +6339,7 @@ function ZerarEstoqueModal({ item, compras, talhoes, onClose, onConfirm }) {
                 React.createElement("button", { type: "button", disabled: n === 0 || saldo <= 0, onClick: confirmar, className: "py-3 rounded-xl bg-[#a8442f] text-white font-semibold text-sm disabled:opacity-40" }, "Zerar estoque")),
             React.createElement("p", { className: "text-[11px] text-stone-400 mt-2 text-center" }, "Para desfazer, apague a despesa \"Baixa de estoque\" no talh\u00E3o."))));
 }
-function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos, talhoes, onAdd, onUpdate, onDelete, receitas, onAddReceita, onAddReceitaEmLote, onUpdateReceita, onDeleteReceita, onAddDespesaEmLote, onBack }) {
+function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos, talhoes, onAdd, onUpdate, onDelete, receitas, onAddReceita, onAddReceitaEmLote, onUpdateReceita, onDeleteReceita, onAddDespesaEmLote, embutido, onBack }) {
     const [showForm, setShowForm] = useState(false);
     const [editando, setEditando] = useState(null);
     const [showReceitaForm, setShowReceitaForm] = useState(false);
@@ -6355,7 +6373,7 @@ function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos,
         Adubo: "#4c6146", Defensivo: "#a8442f", Herbicida: "#c98a2c", Material: "#8a6d3b", Equipamento: "#33628a", Outro: "#6b6b6b",
     };
     return (React.createElement("div", { className: "pb-24" },
-        React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
+        embutido ? null : React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
             React.createElement("button", { onClick: onBack, className: "flex items-center gap-1 text-[#cdd7c4] text-sm mb-3" },
                 React.createElement(Icon, { name: "chevronLeft", size: 18 }),
                 " Voltar"),
@@ -6370,6 +6388,22 @@ function ComprasScreen({ compras, adubacoes, defensivos, despesas, agendamentos,
                     k === "estoque" && estoque.filter((i) => precisaAtencaoEstoque(i)).length > 0
                         ? React.createElement("span", { className: "ml-1 inline-block px-1.5 rounded-full bg-[#a8442f] text-white text-[10px]" }, estoque.filter((i) => precisaAtencaoEstoque(i)).length)
                         : null)))),
+            (() => {
+                const alertas = estoque.filter((i) => precisaAtencaoEstoque(i));
+                if (alertas.length === 0) return null;
+                const msgDoItem = (i) => {
+                    if (statusEstoque(i) === "acabou") return "\u2022 " + i.produto + " \u2014 acabou";
+                    if (statusEstoque(i) === "baixo") return "\u2022 " + i.produto + " \u2014 restam " + fmtBR(i.saldo, 1) + " " + i.unidade;
+                    return "\u2022 " + i.produto + " \u2014 falta " + fmtBR(i.reservado - i.saldo, 1) + " " + i.unidade + " p/ o agendado";
+                };
+                return React.createElement("button", { type: "button", onClick: () => setAba("estoque"), className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3 active:bg-[#fae5d6]" },
+                    React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
+                        React.createElement(Icon, { name: "clipboard", size: 13 }),
+                        alertas.length === 1 ? "1 produto precisa de aten\u00E7\u00E3o no estoque" : alertas.length + " produtos precisam de aten\u00E7\u00E3o no estoque"),
+                    alertas.slice(0, 3).map((i) => (React.createElement("p", { key: i.produto, className: "text-xs text-[#8a3a29]" }, msgDoItem(i)))),
+                    alertas.length > 3 && React.createElement("p", { className: "text-xs text-[#8a3a29]" }, "\u2022 e mais ", alertas.length - 3, "..."),
+                    aba !== "estoque" && React.createElement("p", { className: "text-[11px] text-[#a8442f] mt-1 font-semibold" }, "Toque para ver o estoque \u2192"));
+            })(),
             aba === "estoque" ? (React.createElement(React.Fragment, null,
                 estoque.length === 0 && React.createElement("p", { className: "text-center text-stone-400 text-sm py-8" }, "Nenhum produto comprado ainda."),
                 estoque.length > 0 && (React.createElement(Field, { label: "Filtrar por categoria" },
@@ -6596,7 +6630,7 @@ function GraficoSetorFinanceiro({ linhas, ano }) {
         React.createElement("p", { className: "text-[11px] font-semibold tracking-wide text-stone-500 uppercase mb-2" }, "Receitas x Despesas por talh\u00E3o \u2014 " + ano),
         React.createElement("div", { style: { height: Math.max(220, nomes.length * 36) + "px" } }, React.createElement("canvas", { ref: canvasRef }))));
 }
-function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos, receitas, despesas, compras, onBack }) {
+function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos, receitas, despesas, compras, embutido, onBack }) {
     const anoAtual = new Date().getFullYear();
     const anoDe = (item) => Number(String(item.data).slice(0, 4));
     const anos = Array.from(new Set([
@@ -6705,7 +6739,7 @@ function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos
     const observacaoGeral = "Gasto por talhão vem do custo calculado em cada adubação/defensivo aplicado (com base no preço da compra) + despesas gerais. \"Total comprado\" é o valor gasto em compras no período, que pode ser maior do que o já aplicado se ainda tiver estoque guardado.";
     const linhaSelecionada = talhaoId !== "todos" ? linhas.find((l) => l.talhao.id === talhaoId) : null;
     return (React.createElement("div", { className: "pb-24" },
-        React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
+        embutido ? null : React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-lg" },
             React.createElement("button", { onClick: onBack, className: "flex items-center gap-1 text-[#cdd7c4] text-sm mb-3" },
                 React.createElement(Icon, { name: "chevronLeft", size: 18 }),
                 " Voltar"),
@@ -7044,7 +7078,7 @@ function TelaAjuda({ onBack, onAbrirNovoTalhao, onAbrirFinanceiro, onAbrirCalcul
             ["Regra de ouro", "AGENDAR (no {{Calend\u00E1rio|calendario}}) \u00E9 s\u00F3 planejar uma data. REGISTRAR (nas abas Aduba\u00E7\u00E3o, Pragas ou Manejo do talh\u00E3o) \u00E9 confirmar que aquilo realmente aconteceu. S\u00F3 o registro entra no custo, no estoque e no hist\u00F3rico \u2014 um agendamento sozinho n\u00E3o muda nada disso."],
         ] },
         { id: "tela", titulo: "Tela inicial (4 abas)", itens: [
-            ["As abas", "No topo da tela inicial ficam quatro abas: In\u00edcio (resumo da lavoura e lista de talh\u00f5es, onde voc\u00ea cadastra e abre cada talh\u00e3o), Pre\u00e7o (cota\u00e7\u00e3o do caf\u00e9), Tempo (previs\u00e3o do tempo e cart\u00e3o de Chuva) e Ferramentas (Calcular dose, Financeiro, Calend\u00e1rio, Relat\u00f3rio e os avisos de atraso e de estoque). O app lembra a \u00faltima aba que voc\u00ea deixou aberta. Uma bolinha vermelha em Ferramentas avisa quando h\u00e1 aplica\u00e7\u00e3o atrasada."],
+            ["As abas", "No topo da tela inicial ficam as abas (deslize para o lado para ver todas): Calend\u00E1rio, Financeiro, Relat\u00F3rio e Calculadora, al\u00E9m de In\u00edcio (resumo da lavoura e lista de talh\u00f5es, onde voc\u00ea cadastra e abre cada talh\u00e3o), Pre\u00e7o (cota\u00e7\u00e3o do caf\u00e9), Tempo (previs\u00e3o do tempo e cart\u00e3o de Chuva) e Ferramentas (Calcular dose, Financeiro, Calend\u00e1rio, Relat\u00f3rio e os avisos de atraso e de estoque). O app lembra a \u00faltima aba que voc\u00ea deixou aberta. Uma bolinha vermelha em Ferramentas avisa quando h\u00e1 aplica\u00e7\u00e3o atrasada."],
             ["Resumo da lavoura", "Na aba In\u00EDcio, o cart\u00E3o de resumo mostra a \u00E1rea total em hectares e o total de p\u00E9s de planta de todos os talh\u00F5es, e logo abaixo o detalhe separado por cultura (quantos talh\u00F5es, hectares e p\u00E9s de cada uma). Os p\u00E9s v\u00EAm do n\u00FAmero de plantas cadastrado em cada talh\u00E3o; se um talh\u00E3o estiver sem esse n\u00FAmero, aparece \"p\u00E9s n\u00E3o informados\"."],
             ["Chuva medida", "Na aba Tempo, abaixo da previs\u00e3o, fica o cart\u00e3o azul \u201cChuva\u201d: totais de hoje, do m\u00eas e do ano, gr\u00e1fico de barras por dia e o bot\u00e3o \u201cLan\u00e7ar chuva\u201d. Soma o pluvi\u00f4metro digital com o que voc\u00ea lan\u00e7ou na m\u00e3o."],
         ] },
@@ -7085,9 +7119,9 @@ function TelaAjuda({ onBack, onAbrirNovoTalhao, onAbrirFinanceiro, onAbrirCalcul
             ["Quantidade no card do dia", "Ao tocar num dia do {{Calend\u00E1rio|calendario}}, cada aplica\u00E7\u00E3o mostra uma etiqueta verde ao lado do nome do produto com a quantidade total pra aquele setor (kg ou L) \u2014 j\u00E1 convertida quando o agendamento foi feito em dose por hectare ou por planta. Aparece nos agendamentos, nas aduba\u00E7\u00F5es j\u00E1 registradas e nos defensivos, do lado do bot\u00E3o Conclu\u00EDdo."],
             ["Concluir", "Ao tocar num dia com agendamento e marcar como conclu\u00EDdo, o app abre o registro de verdade j\u00E1 preenchido com data e produto \u2014 voc\u00EA s\u00F3 confirma a quantidade (e, se for calc\u00E1rio ou adubo em v\u00E1rios talh\u00F5es, em quais setores entrou). Ao salvar, a\u00ED sim entra no hist\u00F3rico, no custo e desconta do estoque, e o agendamento some da lista de pendentes."],
             ["\u00C9pocas do ano", "No fim da tela tem um quadro de refer\u00EAncia (tipo um calend\u00E1rio agr\u00EDcola) mostrando em quais meses cada atividade costuma ser recomendada pro caf\u00E9 conilon \u2014 an\u00E1lise de solo, aduba\u00E7\u00E3o, poda, colheita, controle de pragas espec\u00EDficas, etc. \u00C9 s\u00F3 uma refer\u00EAncia geral, vale ajustar pro clima da sua regi\u00E3o."],
-            ["Aviso de atraso", "Na aba Ferramentas da tela inicial, um card vermelho aparece automaticamente sempre que tiver algum agendamento atrasado (data j\u00e1 passou e n\u00e3o foi marcado como conclu\u00eddo), com o nome do talh\u00e3o e o que falta fazer. Toque no card pra ir direto ao Calend\u00e1rio e resolver."],
+            ["Aviso de atraso", "Na aba Calend\u00E1rio, um card vermelho aparece automaticamente sempre que tiver algum agendamento atrasado (data j\u00e1 passou e n\u00e3o foi marcado como conclu\u00eddo), com o nome do talh\u00e3o e o que falta fazer. Toque no card pra ir direto ao Calend\u00e1rio e resolver."],
             ["Aviso do dia da aplica\u00E7\u00E3o", "Al\u00E9m do aviso de atraso, um card azul separado aparece quando algo est\u00E1 agendado exatamente para hoje \u2014 avisando no pr\u00F3prio dia, sem esperar atrasar pra voc\u00EA ficar sabendo."],
-            ["Notifica\u00e7\u00e3o no aparelho", "O bot\u00e3o \u201cAtivar avisos de atraso neste aparelho\u201d (na aba Ferramentas) pede permiss\u00e3o de notifica\u00e7\u00e3o do navegador. Uma vez ativado, chega uma notifica\u00e7\u00e3o tanto quando algo atrasa quanto no dia em que algo est\u00e1 agendado (no m\u00e1ximo uma vez por dia, pra cada caso). S\u00f3 funciona com o app aberto no navegador \u2014 n\u00e3o \u00e9 um aviso que chega com o app fechado, porque isso precisaria de um servidor por tr\u00e1s, que o app n\u00e3o tem."],
+            ["Notifica\u00e7\u00e3o no aparelho", "O bot\u00e3o \u201cAtivar avisos de atraso neste aparelho\u201d (na aba Calend\u00E1rio) pede permiss\u00e3o de notifica\u00e7\u00e3o do navegador. Uma vez ativado, chega uma notifica\u00e7\u00e3o tanto quando algo atrasa quanto no dia em que algo est\u00e1 agendado (no m\u00e1ximo uma vez por dia, pra cada caso). S\u00f3 funciona com o app aberto no navegador \u2014 n\u00e3o \u00e9 um aviso que chega com o app fechado, porque isso precisaria de um servidor por tr\u00e1s, que o app n\u00e3o tem."],
         ] },
         { id: "pluviometro", titulo: "\uD83D\uDCA7 Pluvi\u00F4metro digital", itens: [
             ["Como funciona", "Um pluvi\u00F4metro de bal\u00E2ncim (dois fios) ligado a um ESP32 com Wi-Fi conta cada bascu\u00E0da, soma os mm do dia e envia pro servidor do NutriCaf\u00E9. O app l\u00EA de l\u00E1 \u2014 voc\u00EA n\u00E3o precisa de planilha nem de conta extra."],
@@ -9061,9 +9095,10 @@ function App() {
     const [selectedId, setSelectedId] = useState(null);
     const [showTalhaoForm, setShowTalhaoForm] = useState(false);
     const [redividir, setRedividir] = useState(null);
-    const [abaInicio, setAbaInicioState] = useState(() => { try { const v = localStorage.getItem(STORAGE_PREFIX + "aba_inicio"); return ["inicio", "cafe", "tempo", "lavoura"].indexOf(v) >= 0 ? v : "inicio"; } catch (e) { return "inicio"; } });
+    const [abaInicio, setAbaInicioState] = useState(() => { try { const v = localStorage.getItem(STORAGE_PREFIX + "aba_inicio"); return ["inicio", "calendario", "cafe", "tempo", "financeiro", "relatorio", "calculadora"].indexOf(v) >= 0 ? v : "inicio"; } catch (e) { return "inicio"; } });
     const setAbaInicio = (v) => { setAbaInicioState(v); try { localStorage.setItem(STORAGE_PREFIX + "aba_inicio", v); } catch (e) { } };
     const aba = abaInicio;
+    useEffect(() => { try { const el = document.getElementById("tab-" + abaInicio); if (el && el.scrollIntoView) el.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) { } }, [abaInicio, loaded]);
     const [editTalhao, setEditTalhao] = useState(null);
     const [showCalculadoras, setShowCalculadoras] = useState(false);
     const [showConfiguracoes, setShowConfiguracoes] = useState(false);
@@ -9450,6 +9485,8 @@ function App() {
     const updateCompra = (c) => persistCompras(compras.map((x) => (x.id === c.id ? c : x)));
     const deleteCompra = (id) => { bulaRemoverLocal(id); fotoCompraRemover(id); persistCompras(compras.filter((x) => x.id !== id)); };
     const selected = talhoes.find((t) => t.id === selectedId);
+    let nAlertasEstoque = 0;
+    try { nAlertasEstoque = calcularEstoque(compras, adubacoes, defensivos, despesas, talhoes, agendamentos).filter((i) => precisaAtencaoEstoque(i)).length; } catch (e) { }
     if (!ativado) {
         return React.createElement(TelaAssinatura, { onAtivado: () => setAtivado(true) });
     }
@@ -9465,9 +9502,9 @@ function App() {
         showAjuda ? (React.createElement(TelaAjuda, {
             onBack: () => setShowAjuda(false),
             onAbrirNovoTalhao: () => { setShowAjuda(false); setShowTalhaoForm(true); },
-            onAbrirFinanceiro: () => { setShowAjuda(false); setShowCompras(true); },
-            onAbrirCalculadoras: () => { setShowAjuda(false); setShowCalculadoras(true); },
-            onAbrirCalendario: () => { setShowAjuda(false); setShowCalendario(true); },
+            onAbrirFinanceiro: () => { setShowAjuda(false); setAbaInicio("financeiro"); },
+            onAbrirCalculadoras: () => { setShowAjuda(false); setAbaInicio("calculadora"); },
+            onAbrirCalendario: () => { setShowAjuda(false); setAbaInicio("calendario"); },
             onAbrirConfiguracoes: () => { setShowAjuda(false); setShowConfiguracoes(true); },
         })) : showConfiguracoes ? (React.createElement(TelaConfiguracoes, { onBack: () => setShowConfiguracoes(false), onDadosRestaurados: () => { recarregarTudo(); setShowConfiguracoes(false); }, tabelasCustomizadas: tabelasCustomizadas, onAddTabelaCustomizada: addTabelaCustomizada, onUpdateTabelaCustomizada: updateTabelaCustomizada, onDeleteTabelaCustomizada: deleteTabelaCustomizada })) : showRelatorio ? (React.createElement(RelatorioFinanceiroScreen, { talhoes: talhoes, adubacoes: adubacoes, ocorrencias: ocorrencias, defensivos: defensivos, receitas: receitas, despesas: despesas, compras: compras, onBack: () => setShowRelatorio(false) })) : showCompras ? (React.createElement(ComprasScreen, { compras: compras, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, talhoes: talhoes, onAdd: addCompra, onUpdate: updateCompra, onDelete: deleteCompra, receitas: receitas, onAddReceita: addReceita, onAddReceitaEmLote: addReceitaEmLote, onUpdateReceita: updateReceita, onDeleteReceita: deleteReceita, onAddDespesaEmLote: addDespesaEmLote, onBack: () => setShowCompras(false) })) : showCalendario ? (React.createElement(CalendarioScreen, { talhoes: talhoes, analises: analises, tabelas: todasTabelas, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, compras: compras, onAddAgendamento: addAgendamento, onAddAgendamentoEmLote: addAgendamentoEmLote, onAddAdubacao: addAdubacao, onAddAdubacaoEmLote: addAdubacaoEmLote, onUpdateAgendamento: updateAgendamento, onDeleteAgendamento: deleteAgendamento, onAddDefensivo: addDefensivo, onUpdateAdubacao: updateAdubacao, onDeleteAdubacao: deleteAdubacao, onBack: () => setShowCalendario(false) })) : showComunidade ? (React.createElement(TelaComunidade, { onBack: () => setShowComunidade(false), meuNome: meuNomeComunidade, souAdmin: false })) : showCalculadoras ? (React.createElement(CalculadorasScreen, { talhoes: talhoes, onBack: () => setShowCalculadoras(false) })) : selected ? (React.createElement(TalhaoDetail, { talhao: selected, talhoes: talhoes, analises: analises[selected.id] || [], adubacoes: adubacoes[selected.id] || [], agendamentos: agendamentos[selected.id] || [], ocorrencias: ocorrencias[selected.id] || [], defensivos: defensivos[selected.id] || [], despesas: despesas[selected.id] || [], comprasGlobais: compras, tabelas: todasTabelas, onBack: () => setSelectedId(null), onAddAnalise: addAnalise, onUpdateAnalise: (a) => updateAnalise(selected.id, a), onDeleteAnalise: (id) => deleteAnalise(selected.id, id), onSalvarFimCiclo: salvarFimCiclo, onAddAdubacao: addAdubacao, onAddAdubacaoEmLote: addAdubacaoEmLote, onAddDefensivoEmLote: addDefensivoEmLote, onUpdateAdubacao: (a) => updateAdubacao(selected.id, a), onDeleteAdubacao: (id) => deleteAdubacao(selected.id, id), onAddOcorrencia: (o) => addOcorrencia(selected.id, o), onUpdateOcorrencia: (o) => updateOcorrencia(selected.id, o), onDeleteOcorrencia: (id) => deleteOcorrencia(selected.id, id), onAddDefensivo: addDefensivo, onUpdateDefensivo: (d) => updateDefensivo(selected.id, d), onDeleteDefensivo: (id) => deleteDefensivo(selected.id, id), onAddDespesa: (d) => addDespesa(selected.id, d), onAddDespesaEmLote: addDespesaEmLote, onUpdateDespesa: (d) => updateDespesa(selected.id, d), onDeleteDespesa: (id) => deleteDespesa(selected.id, id), onDeleteTalhao: deleteTalhao })) : (React.createElement("div", { className: "pb-24" }, BannerVencimento(() => setShowConfiguracoes(true)),
             React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-6 pb-6 rounded-b-3xl shadow-lg" },
@@ -9485,7 +9522,7 @@ function App() {
                             React.createElement(Icon, { name: "settings", size: 20 })))),
                 React.createElement("p", { className: "text-[#cdd7c4] text-sm mt-1" }, "Controle de talh\u00F5es, an\u00E1lises, pragas e aduba\u00E7\u00E3o da sua lavoura"),
                 aba !== "cafe" && React.createElement("div", { className: "mt-3" }, React.createElement(AvisoPrecoCafe, { talhoes: talhoes, onAbrir: () => setAbaInicio("cafe") })),
-                React.createElement("div", { className: "flex mt-3 -mx-1", role: "tablist" }, [["inicio", "\uD83C\uDFE0", "In\u00EDcio"], ["cafe", "BOLSA", "Pre\u00E7o"], ["tempo", "\uD83C\uDF24\uFE0F", "Tempo"], ["lavoura", "\uD83E\uDDF0", "Ferramentas"]].map(([id, em, nome]) => React.createElement("button", { key: id, type: "button", role: "tab", "aria-selected": aba === id, onClick: () => setAbaInicio(id), className: "flex-1 flex flex-col items-center gap-0.5 pt-1 pb-1.5 border-b-[3px] relative " + (aba === id ? "border-white text-white" : "border-transparent text-[#a9b79e]") },
+                React.createElement("div", { className: "flex mt-3 -mx-1 overflow-x-auto", style: { scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }, role: "tablist" }, [["inicio", "\uD83C\uDFE0", "In\u00EDcio"], ["calendario", "\uD83D\uDCC5", "Calend\u00E1rio"], ["cafe", "BOLSA", "Pre\u00E7o"], ["tempo", "\uD83C\uDF24\uFE0F", "Tempo"], ["financeiro", "\uD83D\uDCB0", "Financeiro"], ["relatorio", "\uD83D\uDCCA", "Relat\u00F3rio"], ["calculadora", "\uD83E\uDDEE", "Calculadora"]].map(([id, em, nome]) => React.createElement("button", { key: id, id: "tab-" + id, type: "button", role: "tab", "aria-selected": aba === id, onClick: () => setAbaInicio(id), className: "shrink-0 min-w-[84px] px-1 flex flex-col items-center gap-0.5 pt-1 pb-1.5 border-b-[3px] relative " + (aba === id ? "border-white text-white" : "border-transparent text-[#a9b79e]") },
                     React.createElement("span", { className: "text-lg leading-none h-[27px] flex items-center" }, em === "BOLSA" ? React.createElement("svg", { width: 32, height: 27, viewBox: "0 0 26 22", "aria-hidden": "true" },
                         React.createElement("g", { transform: "rotate(-35 10 12)" },
                             React.createElement("ellipse", { cx: 10, cy: 12, rx: 8, ry: 5.6, fill: "#8a5a36" }),
@@ -9493,60 +9530,19 @@ function App() {
                         React.createElement("circle", { cx: 19.5, cy: 7, r: 6, fill: "#e7b93c" }),
                         React.createElement("text", { x: 19.5, y: 10.4, textAnchor: "middle", fontSize: 9, fontWeight: 700, fill: "#5a3d00", fontFamily: "sans-serif" }, "$")) : em),
                     React.createElement("span", { className: "text-[11px] font-semibold" }, nome),
-                    id === "lavoura" && atrasados.length > 0 && React.createElement("span", { className: "absolute top-0 right-[22%] w-2.5 h-2.5 rounded-full bg-[#e0573d]" }))))),
-            React.createElement("div", { className: "px-4 mt-4 space-y-3" },
+                    ((id === "calendario" && atrasados.length > 0) || (id === "financeiro" && nAlertasEstoque > 0)) && React.createElement("span", { className: "absolute top-0 right-[18%] w-2.5 h-2.5 rounded-full bg-[#e0573d]" }))))),
+            aba === "calendario" && React.createElement(CalendarioScreen, { embutido: true, avisosAtraso: atrasados, avisosHoje: paraHoje, permissaoNotificacao: permissaoNotificacao, pedirPermissaoNotificacao: pedirPermissaoNotificacao, talhoes: talhoes, analises: analises, tabelas: todasTabelas, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, compras: compras, onAddAgendamento: addAgendamento, onAddAgendamentoEmLote: addAgendamentoEmLote, onAddAdubacao: addAdubacao, onAddAdubacaoEmLote: addAdubacaoEmLote, onUpdateAgendamento: updateAgendamento, onDeleteAgendamento: deleteAgendamento, onAddDefensivo: addDefensivo, onUpdateAdubacao: updateAdubacao, onDeleteAdubacao: deleteAdubacao, onBack: () => setAbaInicio("inicio") }),
+            aba === "financeiro" && React.createElement(ComprasScreen, { embutido: true, compras: compras, adubacoes: adubacoes, defensivos: defensivos, despesas: despesas, agendamentos: agendamentos, talhoes: talhoes, onAdd: addCompra, onUpdate: updateCompra, onDelete: deleteCompra, receitas: receitas, onAddReceita: addReceita, onAddReceitaEmLote: addReceitaEmLote, onUpdateReceita: updateReceita, onDeleteReceita: deleteReceita, onAddDespesaEmLote: addDespesaEmLote, onBack: () => setAbaInicio("inicio") }),
+            aba === "relatorio" && React.createElement(RelatorioFinanceiroScreen, { embutido: true, talhoes: talhoes, adubacoes: adubacoes, ocorrencias: ocorrencias, defensivos: defensivos, receitas: receitas, despesas: despesas, compras: compras, onBack: () => setAbaInicio("inicio") }),
+            aba === "calculadora" && React.createElement(CalculadorasScreen, { embutido: true, talhoes: talhoes, onBack: () => setAbaInicio("inicio") }),
+            React.createElement("div", { className: (["calendario", "financeiro", "relatorio", "calculadora"].indexOf(aba) >= 0 ? "hidden" : "px-4 mt-4 space-y-3") },
                 React.createElement(AvisoVencimento, null),
                 React.createElement("div", { style: { display: "none" }, "aria-hidden": "true" }, React.createElement(CotacaoCard, null)),
-                aba === "lavoura" && React.createElement("div", { className: "space-y-3" },
-                atrasados.length > 0 && (React.createElement("button", { onClick: () => setShowCalendario(true), className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3 active:bg-[#fae5d6]" },
-                    React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
-                        React.createElement(Icon, { name: "alert", size: 13 }),
-                        atrasados.length === 1 ? "1 aplica\u00E7\u00E3o atrasada" : atrasados.length + " aplica\u00E7\u00F5es atrasadas"),
-                    atrasados.slice(0, 3).map((a, i) => (React.createElement("p", { key: a.id || i, className: "text-xs text-[#8a3a29]" },
-                        "\u2022 ", a.talhaoNome, " \u2014 ", a.produto || (FORMAS_APLICACAO.find(([k]) => k === a.forma) || [null, a.forma])[1], " (", new Date(a.data + "T00:00:00").toLocaleDateString("pt-BR"), ")"))),
-                    atrasados.length > 3 && React.createElement("p", { className: "text-xs text-[#8a3a29]" }, "\u2022 e mais ", atrasados.length - 3, "..."),
-                    React.createElement("p", { className: "text-[11px] text-[#a8442f] mt-1 font-semibold" }, "Toque para ver o calend\u00E1rio \u2192"))),
-                paraHoje.length > 0 && (React.createElement("button", { onClick: () => setShowCalendario(true), className: "w-full text-left bg-[#e9f0f7] border border-[#c9dced] rounded-2xl p-3 active:bg-[#dce9f3]" },
-                    React.createElement("p", { className: "text-xs font-bold text-[#2d5a7a] mb-1 flex items-center gap-1" },
-                        React.createElement(Icon, { name: "calendar", size: 13 }),
-                        paraHoje.length === 1 ? "1 aplica\u00E7\u00E3o agendada pra hoje" : paraHoje.length + " aplica\u00E7\u00F5es agendadas pra hoje"),
-                    paraHoje.slice(0, 3).map((a, i) => (React.createElement("p", { key: a.id || i, className: "text-xs text-[#2d5a7a]" },
-                        "\u2022 ", a.talhaoNome, " \u2014 ", a.produto || (FORMAS_APLICACAO.find(([k]) => k === a.forma) || [null, a.forma])[1]))),
-                    paraHoje.length > 3 && React.createElement("p", { className: "text-xs text-[#2d5a7a]" }, "\u2022 e mais ", paraHoje.length - 3, "..."),
-                    React.createElement("p", { className: "text-[11px] text-[#2d5a7a] mt-1 font-semibold" }, "Toque para ver o calend\u00E1rio \u2192"))),
-                        null),
-                aba === "lavoura" && permissaoNotificacao === "default" && (React.createElement("button", { onClick: pedirPermissaoNotificacao, className: "w-full flex items-center justify-center gap-2 border border-dashed border-[#9fb08f] text-[#33422e] rounded-xl py-2.5 text-xs font-semibold" },
-                    React.createElement(Icon, { name: "alert", size: 14 }),
-                    " Ativar avisos de atraso neste aparelho")),
                 aba === "cafe" && React.createElement(DolarCard, null),
                 aba === "cafe" && React.createElement(CotacaoCard, null),
                 aba === "cafe" && React.createElement(BotaoCompartilharPrecos, null),
                 aba === "tempo" && React.createElement(React.Fragment, null, React.createElement(PrevisaoTempoCard, null), React.createElement("div", { className: "mt-3" }, React.createElement(CartaoChuva, null))),
                 aba === "inicio" && talhoes.length > 0 && React.createElement(ResumoLavouraCard, { talhoes: talhoes }),
-                aba === "lavoura" && React.createElement("div", { className: "grid grid-cols-2 gap-3" },
-                    React.createElement(AcaoTile, { icon: "calculator", cor: "#33422e", corFundo: "#e7ebdd", label: "Calcular dose", onClick: () => setShowCalculadoras(true) }),
-                    React.createElement(AcaoTile, { icon: "clipboard", cor: "#a8442f", corFundo: "#fbe9e6", label: "Financeiro", onClick: () => setShowCompras(true) }),
-                    React.createElement(AcaoTile, { icon: "calendar", cor: "#33628a", corFundo: "#e5eef5", label: "Calend\u00E1rio", onClick: () => setShowCalendario(true) }),
-                    React.createElement(AcaoTile, { icon: "history", cor: "#8a6d3b", corFundo: "#f2e8d8", label: "Relat\u00F3rio", onClick: () => setShowRelatorio(true) })),
-                (() => {
-                    // Aviso de estoque na tela inicial: só aparece quando tem
-                    // produto acabando, zerado, ou insuficiente pro que já
-                    // está agendado — pra não poluir sem motivo
-                    const alertas = calcularEstoque(compras, adubacoes, defensivos, despesas, talhoes, agendamentos).filter((i) => precisaAtencaoEstoque(i));
-                    if (aba !== "lavoura" || alertas.length === 0) return null;
-                    const msgDoItem = (i) => {
-                        if (statusEstoque(i) === "acabou") return "\u2022 " + i.produto + " \u2014 acabou";
-                        if (statusEstoque(i) === "baixo") return "\u2022 " + i.produto + " \u2014 restam " + fmtBR(i.saldo, 1) + " " + i.unidade;
-                        return "\u2022 " + i.produto + " \u2014 falta " + fmtBR(i.reservado - i.saldo, 1) + " " + i.unidade + " p/ o agendado";
-                    };
-                    return React.createElement("button", { onClick: () => setShowCompras(true), className: "w-full text-left bg-[#fdf0e6] border border-[#f0d5c4] rounded-2xl p-3 active:bg-[#fae5d6]" },
-                        React.createElement("p", { className: "text-xs font-bold text-[#a8442f] mb-1 flex items-center gap-1" },
-                            React.createElement(Icon, { name: "clipboard", size: 13 }),
-                            alertas.length === 1 ? "1 produto precisa de aten\u00E7\u00E3o no estoque" : alertas.length + " produtos precisam de aten\u00E7\u00E3o no estoque"),
-                        alertas.slice(0, 3).map((i) => (React.createElement("p", { key: i.produto, className: "text-xs text-[#8a3a29]" }, msgDoItem(i)))),
-                        alertas.length > 3 && React.createElement("p", { className: "text-xs text-[#8a3a29]" }, "\u2022 e mais ", alertas.length - 3, "..."),
-                        React.createElement("p", { className: "text-[11px] text-[#a8442f] mt-1 font-semibold" }, "Toque para ver o estoque \u2192"));
-                })(),
                 aba === "inicio" && React.createElement("div", { className: "space-y-3" },
                 talhoes.length === 0 && (React.createElement("p", { className: "text-center text-stone-400 text-sm py-10" }, "Cadastre seu primeiro talh\u00E3o para come\u00E7ar o controle de aduba\u00E7\u00E3o.")),
                 talhoes.map((t) => (React.createElement(TalhaoCard, { key: t.id, talhao: t, ultimaAnalise: (analises[t.id] || [])[0], onOpen: () => setSelectedId(t.id), onEdit: () => setEditTalhao(t), onDelete: () => deleteTalhao(t.id) }))),
