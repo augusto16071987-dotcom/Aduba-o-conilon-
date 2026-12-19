@@ -46,8 +46,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v213-setas-nas-abas";
-const APP_UPDATED_AT = "17/12/2026";
+const APP_VERSION = "build-2026-11-15-v214-cotacao-cafe-fontes";
+const APP_UPDATED_AT = "18/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -8059,12 +8059,18 @@ function CotacaoCard() {
         if (MEU_WORKER_COTACAO && MEU_WORKER_COTACAO.indexOf("COLOQUE_AQUI") === -1) {
             // fonte própria (Cloudflare Worker) — muito mais confiável, tenta primeiro
             fontesTabela.push({ nome: "meu-worker", url: MEU_WORKER_COTACAO.replace(/\/$/, "") + "?url=" + encodeURIComponent(alvoTabela) + "&_x=" + rand, json: false });
+            // variações de endereço: caminhos de cache diferentes no site do CCCV
+            fontesTabela.push({ nome: "worker-www", url: MEU_WORKER_COTACAO.replace(/\/$/, "") + "?url=" + encodeURIComponent("https://www.cccv.org.br/cotacao/?nc=" + cb) + "&_x=" + rand + "w", json: false });
+            fontesTabela.push({ nome: "worker-semBarra", url: MEU_WORKER_COTACAO.replace(/\/$/, "") + "?url=" + encodeURIComponent("https://cccv.org.br/cotacao?v=" + cb + "&nocache=1") + "&_x=" + rand + "s", json: false });
+            // API interna do WordPress: devolve o conteúdo da página sem passar pelo cache de página
+            fontesTabela.push({ nome: "worker-wpjson", url: MEU_WORKER_COTACAO.replace(/\/$/, "") + "?url=" + encodeURIComponent("https://cccv.org.br/wp-json/wp/v2/pages?slug=cotacao&_fields=content&_=" + cb) + "&_x=" + rand + "j", json: false, wp: true });
         }
         fontesTabela.push(
             { nome: "codetabs-tabela", url: "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(alvoTabela) + "&_x=" + rand, json: false },
             { nome: "allorigins-raw", url: "https://api.allorigins.win/raw?url=" + encodeURIComponent(alvoTabela) + "&_x=" + rand, json: false },
             { nome: "allorigins-get", url: "https://api.allorigins.win/get?url=" + encodeURIComponent(alvoTabelaWww) + "&_x=" + rand, json: true },
             { nome: "corsproxy-tabela", url: "https://corsproxy.io/?url=" + encodeURIComponent(alvoTabelaWww) + "&_x=" + rand, json: false },
+            { nome: "codetabs-wpjson", url: "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent("https://cccv.org.br/wp-json/wp/v2/pages?slug=cotacao&_fields=content&_=" + cb) + "&_x=" + rand + "j", json: false, wp: true },
             { nome: "thingproxy-tabela", url: "https://thingproxy.freeboard.io/fetch/" + alvoTabela + "&_x=" + rand, json: false },
         );
         const fontesBoletim = [
@@ -8093,6 +8099,9 @@ function CotacaoCard() {
             let conteudo = await res.text();
             if (fonte.json) {
                 try { conteudo = JSON.parse(conteudo).contents || ""; } catch { throw new Error("resposta JSON inválida"); }
+            }
+            if (fonte.wp) {
+                try { const arr = JSON.parse(conteudo); conteudo = (arr && arr[0] && arr[0].content && arr[0].content.rendered) || ""; } catch { throw new Error("resposta JSON inválida"); }
             }
             const encontrado = extrairDaTabela(conteudo);
             if (!encontrado)
@@ -8185,9 +8194,10 @@ function CotacaoCard() {
             React.createElement(ColunaCotacao, { linha1: "Ar\u00E1bica", linha2: "Bebida dura", valor: cot.bd, anterior: cot.anterior && cot.anterior.bd }),
             React.createElement(ColunaCotacao, { linha1: "Ar\u00E1bica", linha2: "Bebida rio", valor: cot.br, anterior: cot.anterior && cot.anterior.br }),
             React.createElement(ColunaCotacao, { linha1: "Conilon", linha2: "7/8", valor: cot.conilon, anterior: cot.anterior && cot.anterior.conilon })))  : (React.createElement("div", { className: "p-4 text-center text-sm text-stone-400" }, status === "carregando" ? "Buscando cotação (até ~30s)..." : "Não foi possível carregar automaticamente.")),
+        status === "ok" && cot && cot.dia && cot.dia !== (function () { const h = new Date(); return String(h.getDate()).padStart(2, "0") + "/" + String(h.getMonth() + 1).padStart(2, "0") + "/" + h.getFullYear(); })() && (React.createElement("p", { className: "px-4 py-1.5 text-[11px] text-stone-500 bg-stone-50 border-t border-stone-100" }, "O \u00FAltimo dia que achei foi " + cot.dia.slice(0, 5) + ". Se o site do CCCV j\u00E1 mostra o dia de hoje, toque em \u21BB e abra \u201Cver diagn\u00F3stico da busca\u201D.")),
         status === "erro" && cot && (React.createElement("p", { className: "px-4 py-1.5 text-[11px] text-amber-700 bg-amber-50 border-t border-amber-100" }, "N\u00E3o consegui atualizar agora (conex\u00E3o lenta ou bloqueada) \u2014 mostrando o \u00FAltimo valor salvo neste aparelho.")),
         React.createElement("div", { className: "px-4 py-2 text-[11px] text-stone-400 border-t border-stone-100 flex items-center justify-between gap-2" },
-            React.createElement("span", null, cot && cot.dia ? `Ref. ${cot.dia} · R$/saca 60kg` : ""),
+            React.createElement("span", null, cot && cot.dia ? `Ref. ${cot.dia} · R$/saca 60kg` + (cot.atualizadoEm ? " · consultado às " + new Date(cot.atualizadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "") : ""),
             React.createElement("a", { href: linkOficial, target: "_blank", rel: "noopener noreferrer", className: "text-[#33422e] font-semibold shrink-0" }, "Ver cota\u00E7\u00E3o oficial \u2192")),
         cot && cot.historico && cot.historico.length > 1 && (React.createElement("div", { className: "px-4 py-2 border-t border-stone-100" },
             React.createElement("button", { onClick: () => setMostrarHistorico(!mostrarHistorico), className: "text-xs text-[#33422e] font-semibold" },
