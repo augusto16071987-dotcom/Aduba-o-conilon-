@@ -41,6 +41,17 @@
   .nutriente-1 { animation-delay: 0s; }
   .nutriente-2 { animation-delay: 0.75s; }
   .nutriente-3 { animation-delay: 1.5s; }
+  @keyframes subirBolhaLogo {
+    0% { transform: translateY(46px); opacity: 0; }
+    28% { opacity: 1; }
+    52% { transform: translateY(0); opacity: 1; }
+    82% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(-14px); opacity: 0; }
+  }
+  .nc-bolha { animation: subirBolhaLogo 3.2s ease-in-out infinite; }
+  .nc-b1 { animation-delay: 0s; }
+  .nc-b2 { animation-delay: .5s; }
+  .nc-b3 { animation-delay: 1s; }
 </style>
 <style>
   #abertura-nc { position: fixed; inset: 0; z-index: 2147483647; background: #0e1511; display: flex; align-items: center; justify-content: center; transition: opacity .45s ease; }
@@ -71,7 +82,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v216-abertura-logo-nova";
+const APP_VERSION = "build-2026-11-15-v217-logo-topo-animada";
 const APP_UPDATED_AT = "19/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -176,7 +187,7 @@ function Icon({ name, size = 18, className = "" }) {
             React.createElement("path", { d: "m21.4 11.5-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8" }));
         case "send": return React.createElement("svg", { ...common },
             React.createElement("path", { d: "m22 2-20 7 8 3 3 8 9-18Z" }));
-        case "logoNutri": return React.createElement("svg", { viewBox: "92 116 328 300", width: size, height: size * 300 / 328, className: className, "aria-label": "NutriCaf\u00E9", dangerouslySetInnerHTML: { __html: "<rect x=\"104\" y=\"124\" width=\"52\" height=\"268\" rx=\"26\" fill=\"#f4f1e8\"/><rect x=\"356\" y=\"124\" width=\"52\" height=\"268\" rx=\"26\" fill=\"#f4f1e8\"/><path d=\"M142 150 L370 372\" stroke=\"#6f9360\" stroke-width=\"46\" stroke-linecap=\"round\"/><g transform=\"translate(124 75) scale(11)\"><path d=\"M12 24.5V10\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 15S6 15 4 9c4-1.5 8 0 8 6Z\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 15S18 15 20 9c-4-1.5-8 0-8 6Z\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><circle cx=\"192\" cy=\"362\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M183.32 371.92 L183.32 352.08 L200.68 371.92 L200.68 352.08\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"256\" cy=\"378\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M249.8 389.16 V366.84 H257.24 C269.64 366.84 269.64 379.24 257.24 379.24 H249.8\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"320\" cy=\"362\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M313.8 350.84 V373.16 M327.44 350.84 L313.8 363.24 M318.14 358.28 L328.06 373.16\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" } });
+        case "logoNutri": return React.createElement("svg", { viewBox: "92 116 328 300", width: size, height: size * 300 / 328, className: className, "aria-label": "NutriCaf\u00E9", dangerouslySetInnerHTML: { __html: "<rect x=\"104\" y=\"124\" width=\"52\" height=\"268\" rx=\"26\" fill=\"#f4f1e8\"/><rect x=\"356\" y=\"124\" width=\"52\" height=\"268\" rx=\"26\" fill=\"#f4f1e8\"/><path d=\"M142 150 L370 372\" stroke=\"#6f9360\" stroke-width=\"46\" stroke-linecap=\"round\"/><g transform=\"translate(124 75) scale(11)\"><path d=\"M12 24.5V10\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 15S6 15 4 9c4-1.5 8 0 8 6Z\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 15S18 15 20 9c-4-1.5-8 0-8 6Z\" stroke=\"#fdfcf9\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g class=\"nc-bolha nc-b1\"><circle cx=\"192\" cy=\"362\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M183.32 371.92 L183.32 352.08 L200.68 371.92 L200.68 352.08\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g class=\"nc-bolha nc-b2\"><circle cx=\"256\" cy=\"378\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M249.8 389.16 V366.84 H257.24 C269.64 366.84 269.64 379.24 257.24 379.24 H249.8\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g class=\"nc-bolha nc-b3\"><circle cx=\"320\" cy=\"362\" r=\"31\" fill=\"#fdfcf9\" stroke=\"#33422e\" stroke-width=\"4\"/><path d=\"M313.8 350.84 V373.16 M327.44 350.84 L313.8 363.24 M318.14 358.28 L328.06 373.16\" stroke=\"#1a1a1a\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>" } });
         case "brotoCafe": return React.createElement("svg", { ...common },
             React.createElement("path", { d: "M12 22V10", strokeWidth: 1.4 }),
             React.createElement("path", { d: "M12 15S6 15 4 9c4-1.5 8 0 8 6Z", strokeWidth: 1.4 }),
@@ -9558,7 +9569,7 @@ function App() {
             React.createElement("div", { className: "bg-gradient-to-br from-[#3d4f36] to-[#242e1f] text-white px-4 pt-6 pb-6 rounded-b-3xl shadow-lg" },
                 React.createElement("div", { className: "flex items-center justify-between" },
                     React.createElement("div", { className: "flex items-center gap-2" },
-                        React.createElement(Icon, { name: "brotoCafe", size: 54, className: "animate-crescer" }),
+                        React.createElement(Icon, { name: "logoNutri", size: 60 }),
                         React.createElement("h1", { className: "text-lg font-bold" }, "NutriCaf\u00E9")),
                     React.createElement("div", { className: "flex items-center gap-3" },
                         React.createElement("button", { onClick: () => setShowAjuda(true), className: "text-[#cdd7c4] flex items-center gap-1 text-xs font-semibold border border-[#5c6b52] rounded-full px-2.5 py-1", "aria-label": "Ajuda" },
