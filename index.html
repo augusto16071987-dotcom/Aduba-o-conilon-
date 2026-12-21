@@ -82,7 +82,7 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-12-21-v220-painel-suporte";
+const APP_VERSION = "build-2026-12-21-v221-codigo-suporte";
 const APP_UPDATED_AT = "21/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
@@ -7250,6 +7250,7 @@ function TelaAjuda({ onBack, onAbrirNovoTalhao, onAbrirFinanceiro, onAbrirCalcul
         { id: "dados", titulo: "Seus dados e backup", itens: [
             ["Salvamento", "Tudo \u00E9 salvo sozinho no celular, sem bot\u00E3o de salvar \u2014 assim que voc\u00EA confirma um cadastro, j\u00E1 fica gravado."],
             ["Sincroniza\u00e7\u00e3o", "Se ativa (em {{Configura\u00e7\u00f5es|configuracoes}}), os dados v\u00e3o pra nuvem automaticamente, sem precisar fazer nada. Voc\u00ea escolhe de quanto em quanto tempo o app confere a nuvem (padr\u00e3o: 15 minutos) e pode tocar em \u201cSincronizar agora\u201d. Roda enquanto o app est\u00e1 aberto. Seu c\u00f3digo de recupera\u00e7\u00e3o (ID de sincroniza\u00e7\u00e3o) vem no e-mail de ativa\u00e7\u00e3o e tamb\u00e9m aparece em Configura\u00e7\u00f5es \u2014 \u00e9 ele que recupera tudo sozinho num celular novo, s\u00f3 de informar o mesmo c\u00f3digo."],
+            ["C\u00F3digo para o suporte", "Em {{Configura\u00E7\u00F5es|configuracoes}} > Sincroniza\u00E7\u00E3o na nuvem aparece o seu c\u00F3digo para o suporte. Toque em Copiar ou em Enviar no WhatsApp para mandar o c\u00F3digo ao suporte. Com ele o suporte v\u00EA o seu app em modo somente leitura (n\u00E3o altera nada) e te ajuda com as configura\u00E7\u00F5es. N\u00E3o passe o c\u00F3digo para outras pessoas."],
             ["Backup manual", "Em {{Configura\u00E7\u00F5es|configuracoes}} d\u00E1 pra baixar um arquivo .json com todos os dados e restaurar depois \u2014 \u00FAtil como uma segunda camada de seguran\u00E7a al\u00E9m da sincroniza\u00E7\u00E3o, ou se voc\u00EA n\u00E3o quiser usar a nuvem."],
             ["Configura\u00E7\u00F5es organizadas", "A tela de {{Configura\u00E7\u00F5es|configuracoes}} \u00E9 dividida em se\u00E7\u00F5es que abrem e fecham (Meu acesso, Sincroniza\u00E7\u00E3o, Backup, Tabelas de aduba\u00E7\u00E3o) \u2014 toque no t\u00EDtulo de cada uma pra expandir e ver o conte\u00FAdo."],
             ["Bot\u00E3o de voltar do celular", "Agora navega tela por tela dentro do app (igual app nativo) em vez de fechar direto \u2014 s\u00F3 sai de verdade quando voc\u00EA j\u00E1 est\u00E1 na tela inicial."],
@@ -7455,6 +7456,24 @@ function TelaConfiguracoes({ onBack, onDadosRestaurados, tabelasCustomizadas, on
                 valido ? "Falar no WhatsApp" : "Preciso de ajuda no WhatsApp")),
             React.createElement(SecaoColapsavel, { titulo: "Sincroniza\u00E7\u00E3o na nuvem", aberta: secaoAberta === "sync", onToggle: () => alternarSecao("sync"), badge: React.createElement("span", { className: "text-[10px] font-semibold px-1.5 py-0.5 rounded-full " + (syncAtivo() ? "bg-[#e7ebdd] text-[#33422e]" : "bg-amber-50 text-amber-700") }, syncAtivo() ? "Ativa" : "N\u00E3o configurada") },
                 React.createElement("p", { className: "text-sm text-stone-600 mb-3" }, "Com isso ativo, tudo que voc\u00EA salva no app vai automaticamente pra nuvem tamb\u00E9m. Se trocar de celular, \u00E9 s\u00F3 digitar o seu c\u00F3digo de ativa\u00E7\u00E3o no app novo que os dados voltam sozinhos."),
+                syncAtivo() && React.createElement("div", { className: "rounded-xl border border-stone-200 bg-[#f6f2e8] p-3 mb-3" },
+                    React.createElement("p", { className: "text-xs font-semibold tracking-wide text-stone-500 uppercase mb-1" }, "Seu c\u00F3digo para o suporte"),
+                    React.createElement("p", { className: "text-xl font-extrabold text-[#33422e] tracking-wide break-all select-all" }, getSyncId() || ""),
+                    React.createElement("p", { className: "text-xs text-stone-500 mt-1 mb-2" }, "Se precisar de ajuda, envie este c\u00F3digo para o suporte. Com ele o suporte consegue ver o seu app (somente leitura) e te orientar. N\u00E3o passe para outras pessoas."),
+                    React.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                        React.createElement("button", {
+                            onClick: async () => {
+                                const t = getSyncId() || "";
+                                try { await navigator.clipboard.writeText(t); }
+                                catch (e) { try { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); } catch (e2) { } }
+                                setMensagemSync("C\u00F3digo copiado!");
+                            },
+                            className: "border border-[#33422e] text-[#33422e] rounded-lg py-2.5 text-sm font-semibold active:bg-stone-100"
+                        }, "\uD83D\uDCCB Copiar"),
+                        React.createElement("button", {
+                            onClick: () => { window.open(linkWhatsApp("Ol\u00E1! Preciso de ajuda no NutriCaf\u00E9.\nMeu c\u00F3digo para o suporte: " + (getSyncId() || "")), "_blank"); },
+                            className: "bg-[#25D366] text-white rounded-lg py-2.5 text-sm font-bold active:opacity-80"
+                        }, "Enviar no WhatsApp"))),
                 mensagemSync && React.createElement("p", { className: "text-xs text-[#4c6146] mt-2" }, mensagemSync),
                 React.createElement("div", { className: "mt-4 pt-4 border-t border-stone-200" },
                     React.createElement("label", { className: "block text-xs font-semibold tracking-wide text-stone-500 uppercase mb-1" }, "Sincronizar automaticamente"),
