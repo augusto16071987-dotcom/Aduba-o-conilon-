@@ -21,6 +21,8 @@ exports.handler = async (event) => {
         const id = "t_" + crypto.createHash("sha1").update(canon).digest("hex").slice(0, 20);
         const g = await L.gravar([{ id, dados: { nome, email, emailCanon: canon, whatsapp: zap, criadoEm: Date.now() } }]);
         if (!g.ok) return L.resp(500, { erro: "Não consegui registrar agora." });
+        // avisa o dono por e-mail (celular apita). Se falhar, o pedido continua salvo.
+        try { await L.avisarPlanilha({ acao: "pedido_teste", nome, email, whatsapp: zap }); } catch (e) { console.error("aviso pedido-teste:", e); }
         return L.resp(200, { ok: true });
     } catch (e) {
         console.error("pedido-teste:", e);
