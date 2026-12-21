@@ -82,8 +82,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-11-15-v219-ajuda-completa";
-const APP_UPDATED_AT = "19/12/2026";
+const APP_VERSION = "build-2026-12-21-v220-painel-suporte";
+const APP_UPDATED_AT = "21/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -8755,19 +8755,60 @@ function TelaSuporte() {
     }
 
     if (!dados) {
-        return React.createElement("div", { className: "min-h-screen bg-[#f2ece0] flex items-center justify-center px-6" },
-            React.createElement("div", { className: "w-full max-w-sm bg-white rounded-2xl border border-stone-200 p-6" },
-                React.createElement("h1", { className: "text-lg font-bold text-stone-800 mb-1" }, "\ud83d\udee0\ufe0f Painel de suporte"),
-                React.createElement("p", { className: "text-sm text-stone-500 mb-4" }, "Digite o ID de sincroniza\u00e7\u00e3o do cliente pra ver o app dele por dentro, do jeito que ele v\u00ea (somente leitura \u2014 nada aqui altera o que ele tem salvo)."),
-                React.createElement("input", { className: inputCls, placeholder: "Ex: sitio-vlt3ys", value: syncId, onChange: function (e) { setSyncId(e.target.value); setErro(""); }, onKeyDown: function (e) { if (e.key === "Enter") carregar(); } }),
-                erro ? React.createElement("p", { className: "text-xs text-[#a8442f] mt-2" }, erro) : null,
-                React.createElement("button", { onClick: carregar, disabled: !syncId.trim() || carregando, className: "w-full mt-4 bg-[#33422e] text-white font-semibold rounded-lg py-3 disabled:opacity-40" }, carregando ? "Carregando..." : "Carregar dados"),
-                React.createElement("button", { onClick: () => setShowPedidos(true), className: "w-full mt-3 border font-semibold rounded-lg py-3 " + (contPedidos > 0 ? "border-[#a8442f] text-[#a8442f] bg-[#fbeeea]" : "border-[#33422e] text-[#33422e]") }, "\uD83C\uDD95 Pedidos de teste" + (contPedidos != null ? " (" + contPedidos + (contPedidos === 1 ? " esperando)" : " esperando)") : "")),
-                React.createElement("button", { onClick: () => setShowVenc(true), className: "w-full mt-3 border font-semibold rounded-lg py-3 " + (contVenc && (contVenc.hoje + contVenc.perto) > 0 ? "border-[#c98a2c] text-[#8a6d3b]" : "border-[#33422e] text-[#33422e]") }, "\u23F0 Vencimentos" + (contVenc ? " (" + contVenc.hoje + " hoje \u00B7 " + contVenc.perto + " perto \u00B7 " + contVenc.vencidos + " vencidos)" : "")),
-                React.createElement("button", { onClick: () => setShowLiberar(true), className: "w-full mt-3 border border-[#33422e] text-[#33422e] font-semibold rounded-lg py-3" }, "\ud83d\udd13 Acessos e assinaturas"),
-                React.createElement("button", { onClick: () => setShowModerarChat(true), className: "w-full mt-3 border border-[#33422e] text-[#33422e] font-semibold rounded-lg py-3" }, "\ud83d\udcac Moderar comunidade (chat)"),
-                React.createElement("button", { onClick: () => setShowEspaco(true), className: "w-full mt-3 border font-semibold rounded-lg py-3 " + (resumoEspaco && resumoEspaco.alerta ? "border-[#a8442f] text-[#a8442f] bg-red-50" : "border-[#33422e] text-[#33422e]") }, (resumoEspaco && resumoEspaco.alerta ? "\u26a0\ufe0f " : "\ud83d\udcbe ") + "Espa\u00e7o e limpeza" + (resumoEspaco && resumoEspaco.medidoEm ? " (" + String(resumoEspaco.pct).replace(".", ",") + "% usado)" : "")),
-                resumoEspaco && resumoEspaco.alerta && React.createElement("p", { className: "text-xs font-semibold text-[#a8442f] mt-2" }, "O espa\u00e7o do Firebase passou de " + resumoEspaco.avisoPct + "%. Toque acima para ver e limpar.")
+        const h = React.createElement;
+        const nPed = contPedidos != null ? contPedidos : null;
+        const nVenc = contVenc ? (Number(contVenc.hoje) || 0) + (Number(contVenc.perto) || 0) + (Number(contVenc.vencidos) || 0) : null;
+        const pctEsp = resumoEspaco && resumoEspaco.medidoEm ? String(resumoEspaco.pct).replace(".", ",") : null;
+        const alertaEsp = !!(resumoEspaco && resumoEspaco.alerta);
+        const TOM = {
+            ok: { box: "bg-white border-stone-200", num: "text-[#33422e]", chip: "bg-[#e7ebdd] text-[#33422e]" },
+            aviso: { box: "bg-[#fdf5e3] border-[#ecd49a]", num: "text-[#8a6d3b]", chip: "bg-[#f6e6bd] text-[#8a6d3b]" },
+            alerta: { box: "bg-[#fbeeea] border-[#e3b3a6]", num: "text-[#a8442f]", chip: "bg-[#f3d3c9] text-[#a8442f]" },
+        };
+        const tomPed = nPed > 0 ? "alerta" : "ok";
+        const tomVenc = contVenc && (contVenc.hoje + contVenc.vencidos) > 0 ? "alerta" : (nVenc > 0 ? "aviso" : "ok");
+        const tomEsp = alertaEsp ? "alerta" : "ok";
+        const tile = (rotulo, valor, tom, onClick) => h("button", { onClick: onClick, className: "rounded-2xl border p-3 text-left shadow-sm active:scale-[.98] transition " + TOM[tom].box },
+            h("div", { className: "text-2xl font-extrabold leading-none " + TOM[tom].num }, valor),
+            h("div", { className: "text-[11px] font-semibold text-stone-500 mt-1.5 leading-tight" }, rotulo));
+        const linha = (icone, titulo, sub, onClick, tom, selo) => h("button", { onClick: onClick, className: "w-full flex items-center gap-3 rounded-2xl border p-3.5 text-left shadow-sm active:scale-[.99] transition " + TOM[tom || "ok"].box },
+            h("span", { className: "w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 " + TOM[tom || "ok"].chip }, icone),
+            h("span", { className: "flex-1 min-w-0" },
+                h("span", { className: "block text-[15px] font-bold text-stone-800 leading-tight" }, titulo),
+                h("span", { className: "block text-xs text-stone-500 mt-0.5" }, sub)),
+            selo ? h("span", { className: "text-[11px] font-bold rounded-full px-2.5 py-1 shrink-0 " + TOM[tom || "ok"].chip }, selo) : null,
+            h("span", { className: "text-stone-400 text-xl shrink-0" }, "\u203A"));
+        const secao = (t) => h("div", { className: "text-[11px] font-bold tracking-[.14em] text-[#6f8a63] uppercase mt-6 mb-2 px-1" }, t);
+        return h("div", { className: "min-h-screen bg-[#f2ece0] px-4 py-5" },
+            h("div", { className: "w-full max-w-md mx-auto" },
+                h("div", { className: "rounded-3xl p-5 text-white shadow-lg", style: { background: "linear-gradient(135deg,#1f2a1b 0%,#33422e 100%)" } },
+                    h("div", { className: "flex items-center gap-3" },
+                        h(Icon, { name: "logoNutri", size: 46 }),
+                        h("div", { className: "flex-1 min-w-0" },
+                            h("h1", { className: "text-xl font-extrabold leading-tight" }, "Painel de suporte"),
+                            h("p", { className: "text-xs text-[#b9c9ad] mt-0.5" }, "NutriCaf\u00E9 \u00B7 MAA Tecnologia")),
+                        h("span", { className: "text-[10px] font-bold tracking-wider rounded-full px-2.5 py-1 bg-white/15 text-[#d8e6c8]" }, "ADMIN"))),
+                h("div", { className: "grid grid-cols-3 gap-2.5 mt-4" },
+                    tile("Pedidos de teste", nPed != null ? String(nPed) : "\u2013", tomPed, () => setShowPedidos(true)),
+                    tile("Vencimentos a ver", nVenc != null ? String(nVenc) : "\u2013", tomVenc, () => setShowVenc(true)),
+                    tile("Espa\u00E7o usado", pctEsp != null ? pctEsp + "%" : "\u2013", tomEsp, () => setShowEspaco(true))),
+                alertaEsp ? h("p", { className: "text-xs font-semibold text-[#a8442f] mt-3 px-1" }, "\u26A0\uFE0F O espa\u00E7o do Firebase passou de " + resumoEspaco.avisoPct + "%. Toque em \u201CEspa\u00E7o\u201D para ver e limpar.") : null,
+                secao("Atendimento"),
+                h("div", { className: "space-y-2.5" },
+                    linha("\uD83C\uDD95", "Pedidos de teste", nPed > 0 ? "Clientes esperando libera\u00E7\u00E3o do teste gr\u00E1tis" : "Nenhum pedido esperando agora", () => setShowPedidos(true), tomPed, nPed > 0 ? nPed + (nPed === 1 ? " novo" : " novos") : null),
+                    linha("\u23F0", "Vencimentos", contVenc ? contVenc.hoje + " hoje \u00B7 " + contVenc.perto + " perto \u00B7 " + contVenc.vencidos + " vencidos" : "Quem vence ou j\u00E1 venceu", () => setShowVenc(true), tomVenc, nVenc > 0 ? String(nVenc) : null),
+                    linha("\uD83D\uDD13", "Acessos e assinaturas", "Liberar, renovar e consultar clientes", () => setShowLiberar(true), "ok", null)),
+                secao("Gest\u00E3o"),
+                h("div", { className: "space-y-2.5" },
+                    linha("\uD83D\uDCAC", "Moderar comunidade", "Mensagens e anexos do chat", () => setShowModerarChat(true), "ok", null),
+                    linha(alertaEsp ? "\u26A0\uFE0F" : "\uD83D\uDCBE", "Espa\u00E7o e limpeza", pctEsp != null ? pctEsp + "% do espa\u00E7o usado" : "Ver uso do armazenamento", () => setShowEspaco(true), tomEsp, null)),
+                secao("Ver o app de um cliente"),
+                h("div", { className: "rounded-2xl bg-white border border-stone-200 p-4 shadow-sm" },
+                    h("p", { className: "text-xs text-stone-500 mb-3" }, "Digite o ID de sincroniza\u00E7\u00E3o para ver o app do cliente por dentro, do jeito que ele v\u00EA. Somente leitura: nada aqui altera o que ele tem salvo."),
+                    h("input", { className: inputCls, placeholder: "Ex: sitio-vlt3ys", value: syncId, onChange: function (e) { setSyncId(e.target.value); setErro(""); }, onKeyDown: function (e) { if (e.key === "Enter") carregar(); } }),
+                    erro ? h("p", { className: "text-xs text-[#a8442f] mt-2" }, erro) : null,
+                    h("button", { onClick: carregar, disabled: !syncId.trim() || carregando, className: "w-full mt-3 bg-[#33422e] text-white font-semibold rounded-xl py-3 shadow-sm disabled:opacity-40" }, carregando ? "Carregando..." : "Carregar dados")),
+                h("p", { className: "text-center text-[11px] text-stone-400 mt-6" }, "Acesso restrito \u00B7 uso interno")
             )
         );
     }
