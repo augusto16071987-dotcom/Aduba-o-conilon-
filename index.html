@@ -82,8 +82,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-12-21-v221-codigo-suporte";
-const APP_UPDATED_AT = "21/12/2026";
+const APP_VERSION = "build-2026-12-22-v222-login-suporte";
+const APP_UPDATED_AT = "22/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -8331,9 +8331,12 @@ function suporteSolicitado() {
 }
 function SuporteEntrada() {
     const [senha, setSenha] = useState("");
+    const [mostrar, setMostrar] = useState(false);
     const [erro, setErro] = useState("");
     const [carregando, setCarregando] = useState(false);
     const [liberado, setLiberado] = useState(false);
+    const [clientId, setClientId] = useState("");
+    const botaoGoogle = useRef(null);
     const entrar = async () => {
         setCarregando(true); setErro("");
         try {
@@ -8348,13 +8351,53 @@ function SuporteEntrada() {
         } catch (e) { setErro("N\u00E3o foi poss\u00EDvel conectar agora."); }
         setCarregando(false);
     };
+    // Google: o servidor confere a conta; aqui s\u00F3 repassa o crach\u00E1 (token)
+    const postGoogle = (corpo) => fetch("/.netlify/functions/suporte-google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const entrarGoogle = async (credencial) => {
+        setCarregando(true); setErro("");
+        try {
+            const res = await postGoogle({ credencial });
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j.senha) { SUPORTE_SENHA = j.senha; setLiberado(true); }
+            else setErro(j.erro || "N\u00E3o consegui entrar com o Google.");
+        } catch (e) { setErro("N\u00E3o foi poss\u00EDvel conectar agora."); }
+        setCarregando(false);
+    };
+    // o bot\u00E3o do Google s\u00F3 aparece se estiver configurado no Netlify
+    useEffect(() => {
+        let vivo = true;
+        postGoogle({ acao: "config" }).then((r) => r.ok ? r.json() : {}).then((j) => {
+            if (!vivo || !j.clientId) return;
+            const s = document.createElement("script");
+            s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+            s.onload = () => { if (vivo) setClientId(j.clientId); };
+            document.head.appendChild(s);
+        }).catch(() => { });
+        return () => { vivo = false; };
+    }, []);
+    useEffect(() => {
+        if (!clientId || !botaoGoogle.current || !window.google || !window.google.accounts) return;
+        window.google.accounts.id.initialize({ client_id: clientId, callback: (r) => entrarGoogle(r.credential) });
+        window.google.accounts.id.renderButton(botaoGoogle.current, { theme: "outline", size: "large", text: "signin_with", shape: "rectangular", locale: "pt-BR", width: Math.min(400, botaoGoogle.current.offsetWidth || 280) });
+    }, [clientId]);
     if (liberado) return React.createElement(TelaSuporte, null);
-    return React.createElement("div", { className: "min-h-screen bg-[#f2ece0] flex items-center justify-center p-6" },
-        React.createElement("div", { className: "w-full max-w-sm bg-white rounded-2xl shadow p-6" },
-            React.createElement("h1", { className: "text-lg font-bold text-stone-800 mb-3" }, "Suporte NutriCaf\u00E9"),
-            React.createElement("input", { type: "password", autoFocus: true, className: "w-full border border-stone-300 rounded-lg px-3 py-3 text-base", placeholder: "Senha do suporte", value: senha, onChange: (e) => { setSenha(e.target.value); setErro(""); }, onKeyDown: (e) => { if (e.key === "Enter" && senha) entrar(); } }),
-            erro ? React.createElement("p", { className: "text-xs text-[#a8442f] mt-2" }, erro) : null,
-            React.createElement("button", { onClick: entrar, disabled: !senha || carregando, className: "w-full mt-4 bg-[#33422e] text-white font-semibold rounded-lg py-3 disabled:opacity-40" }, carregando ? "Verificando..." : "Entrar")));
+    const h = React.createElement;
+    return h("div", { className: "min-h-screen bg-[#f2ece0] flex items-center justify-center p-5" },
+        h("div", { className: "w-full max-w-sm bg-white rounded-3xl shadow-lg overflow-hidden" },
+            h("div", { className: "px-6 py-5 flex items-center gap-3 text-white", style: { background: "linear-gradient(135deg,#1f2a1b 0%,#33422e 100%)" } },
+                h(Icon, { name: "logoNutri", size: 46 }),
+                h("div", null,
+                    h("h1", { className: "text-xl font-extrabold leading-tight" }, "Suporte NutriCaf\u00E9"),
+                    h("p", { className: "text-xs text-[#b9c9ad] mt-0.5" }, "Acesso restrito"))),
+            h("div", { className: "p-6" },
+                h("label", { htmlFor: "senha-suporte", className: "block text-sm font-semibold text-stone-700 mb-1.5" }, "Senha"),
+                h("div", { className: "relative" },
+                    h("input", { id: "senha-suporte", type: mostrar ? "text" : "password", autoComplete: "current-password", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, className: "w-full border border-stone-300 rounded-xl pl-3 pr-24 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#4c6146]", placeholder: "Senha do suporte", value: senha, onChange: (e) => { setSenha(e.target.value); setErro(""); }, onKeyDown: (e) => { if (e.key === "Enter" && senha) entrar(); } }),
+                    h("button", { type: "button", onClick: () => setMostrar(!mostrar), "aria-label": mostrar ? "Ocultar senha" : "Mostrar senha", className: "absolute inset-y-0 right-0 px-3 text-sm font-semibold text-[#33422e]" }, mostrar ? "Ocultar" : "Mostrar")),
+                erro ? h("p", { className: "text-sm text-[#a8442f] mt-2" }, erro) : null,
+                h("button", { onClick: entrar, disabled: !senha || carregando, className: "w-full mt-4 bg-[#33422e] text-white font-semibold rounded-xl py-3 disabled:opacity-40" }, carregando ? "Verificando..." : "Entrar"),
+                clientId ? h("div", { className: "flex items-center gap-3 my-4 text-xs text-stone-500" }, h("span", { className: "flex-1 h-px bg-stone-200" }), "ou", h("span", { className: "flex-1 h-px bg-stone-200" })) : null,
+                h("div", { ref: botaoGoogle, className: "flex justify-center" }))));
 }
 function TelaLiberarAssinatura({ onBack }) {
     const [modo, setModo] = useState("liberar");
