@@ -82,8 +82,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-12-22-v222-login-suporte";
-const APP_UPDATED_AT = "22/12/2026";
+const APP_VERSION = "build-2026-12-23-v224-concluir-conferir";
+const APP_UPDATED_AT = "23/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -2979,8 +2979,8 @@ function IrrigacaoForm({ onSave, onClose, talhao, talhoes }) {
 }
 function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, prefill }) {
     // "prefill" vem do calendário: quando o usuário marca um agendamento como
-    // concluído, o formulário abre já com data/produto preenchidos, faltando
-    // só a quantidade — mas continua sendo um registro NOVO, não uma edição.
+    // concluído, o formulário abre já com data, produto e quantidade agendada
+    // (dá pra ajustar) — mas continua sendo um registro NOVO, não uma edição.
     const [data, setData] = useState(initial ? initial.data : (prefill && prefill.data) || new Date().toISOString().slice(0, 10));
     const novoItem = () => ({ chave: uid(), produto: "", formulacao: "", quantidade: "", unidade: "kg", pesoSacoRef: 50, nutrientes: { n: "", p2o5: "", k2o: "", s: "", zn: "", cu: "", mn: "", b: "", mg: "", ca: "" } });
     const [itens, setItens] = useState(() => {
@@ -2995,6 +2995,11 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         }
         else if (prefill && prefill.produto) {
             base.produto = prefill.produto;
+            if (prefill.quantidade) {
+                base.quantidade = String(prefill.quantidade);
+                base.unidade = prefill.unidade || "kg";
+                if (prefill.pesoSacoRef) base.pesoSacoRef = prefill.pesoSacoRef;
+            }
         }
         return [base];
     });
@@ -3012,7 +3017,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
     const adicionarItem = () => setItens((prev) => [...prev, novoItem()]);
     const removerItem = (i) => setItens((prev) => prev.filter((_, idx) => idx !== i));
     const [parcela, setParcela] = useState(initial ? initial.parcela : "1ª parcela");
-    const [obs, setObs] = useState(initial ? initial.obs || "" : "");
+    const [obs, setObs] = useState(initial ? initial.obs || "" : (prefill && prefill.obs) || "");
     const [aplicarVarios, setAplicarVarios] = useState(false);
     const [baseDoseVarios, setBaseDoseVarios] = useState("hectare");
     const [tipoMedidaVarios, setTipoMedidaVarios] = useState("kg");
@@ -3035,7 +3040,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
             const comp = comCaDoBase(prefill.produto, temNaCompra ? daCompra : (composicaoDoBase(prefill.produto) || {}));
             const nutrientes = {};
             NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { nutrientes[nu.key] = comp[nu.key] != null ? String(comp[nu.key]) : ""; });
-            setItens((prev) => prev.map((it, idx) => idx === 0 ? { ...it, formulacao, nutrientes, pesoSacoRef: daCompra.pesoSaco || it.pesoSacoRef } : it));
+            setItens((prev) => prev.map((it, idx) => idx === 0 ? { ...it, formulacao, nutrientes, pesoSacoRef: (prefill.unidade === "sacos" && prefill.pesoSacoRef) || daCompra.pesoSaco || it.pesoSacoRef } : it));
         }
         else if (baseMatch) {
             const comp = composicaoDoBase(prefill.produto) || {};
@@ -3064,7 +3069,44 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         NUTRIENTES_MACRO.concat(NUTRIENTES_MICRO).forEach((nu) => { const v = it.nutrientes[nu.key]; nutrientesSalvos[nu.key] = v !== "" ? Number(v) : null; });
         return nutrientesSalvos;
     };
+    const salvar = () => {
+                if (aplicarVarios) {
+                    const talhoesAlvo = (talhoes || []).filter((t) => talhoesSelecionados.includes(t.id));
+                    const registros = [];
+                    talhoesAlvo.forEach((t) => {
+                        const fator = baseDoseVarios === "planta" ? (Number(t.numPlantas) || 0) : (Number(t.area) || 0);
+                        itensComCusto.forEach((it) => {
+                            const dose = Number(it.quantidade) || 0;
+                            const qtdTalhao = Math.round(dose * fator * 100) / 100;
+                            const custoTalhao = it.infoPreco ? Math.round(it.infoPreco.precoPorBase * qtdTalhao * 100) / 100 : null;
+                            registros.push({ talhaoId: t.id, dados: {
+                                id: uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
+                                quantidade: qtdTalhao, unidade: tipoMedidaVarios, pesoSacoRef: it.pesoSacoRef, parcela, custo: custoTalhao, obs: obs.trim(), ...montarNutrientesSalvos(it),
+                            } });
+                        });
+                    });
+                    onSave({ multiplos: true, registros });
+                    return;
+                }
+                if (itensComCusto.length > 1 && talhao) {
+                    const registros = itensComCusto.map((it) => ({ talhaoId: talhao.id, dados: {
+                        id: uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
+                        quantidade: Number(it.quantidade), unidade: it.unidade, pesoSacoRef: it.pesoSacoRef, parcela,
+                        custo: it.custo != null ? Number(it.custo.toFixed(2)) : null, obs: obs.trim(), ...montarNutrientesSalvos(it),
+                    } }));
+                    onSave({ multiplos: true, registros });
+                    return;
+                }
+                const it = itensComCusto[0];
+                onSave({
+                    id: initial ? initial.id : uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
+                    quantidade: Number(it.quantidade), unidade: it.unidade, pesoSacoRef: it.pesoSacoRef, parcela,
+                    custo: it.custo != null ? Number(it.custo.toFixed(2)) : null, obs: obs.trim(), ...montarNutrientesSalvos(it),
+                });
+            };
+    const qtdAgendada = !initial && !!(prefill && prefill.quantidade);
     return (React.createElement(Modal, { title: initial ? "Editar adubação" : "Registrar adubação aplicada", onClose: onClose },
+        qtdAgendada && React.createElement("p", { className: "bg-[#e7ebdd] rounded-xl p-3 mb-4 text-sm text-stone-800" }, "A quantidade agendada j\u00E1 est\u00E1 preenchida. Confira, ajuste se precisar e toque em Registrar no final. Nada \u00E9 salvo antes disso."),
         React.createElement(Field, { label: "Data da aplica\u00E7\u00E3o" },
             React.createElement("input", { type: "date", className: inputCls, value: data, onChange: (e) => setData(e.target.value) })),
         !initial && talhoes && talhoes.length > 1 && (React.createElement("label", { className: "flex items-center gap-2 mb-3 -mt-1 text-sm text-stone-700 bg-[#f2ece0] rounded-lg px-3 py-2" },
@@ -3135,41 +3177,7 @@ function AdubacaoForm({ onSave, onClose, initial, compras, talhao, talhoes, pref
         React.createElement(Field, { label: "Observa\u00E7\u00F5es" },
             React.createElement("textarea", { className: inputCls, rows: 2, placeholder: "Alguma anota\u00E7\u00E3o extra (opcional)", value: obs, onChange: (e) => setObs(e.target.value) })),
         React.createElement("p", { className: "text-xs text-stone-400 mb-3 -mt-1" }, "Com a composi\u00E7\u00E3o preenchida, o app soma automaticamente quanto de cada nutriente j\u00E1 foi aplicado e compara com a meta da recomenda\u00E7\u00E3o (inclusive os micronutrientes)."),
-        React.createElement(PrimaryBtn, { disabled: !valido, onClick: () => {
-                if (aplicarVarios) {
-                    const talhoesAlvo = (talhoes || []).filter((t) => talhoesSelecionados.includes(t.id));
-                    const registros = [];
-                    talhoesAlvo.forEach((t) => {
-                        const fator = baseDoseVarios === "planta" ? (Number(t.numPlantas) || 0) : (Number(t.area) || 0);
-                        itensComCusto.forEach((it) => {
-                            const dose = Number(it.quantidade) || 0;
-                            const qtdTalhao = Math.round(dose * fator * 100) / 100;
-                            const custoTalhao = it.infoPreco ? Math.round(it.infoPreco.precoPorBase * qtdTalhao * 100) / 100 : null;
-                            registros.push({ talhaoId: t.id, dados: {
-                                id: uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
-                                quantidade: qtdTalhao, unidade: tipoMedidaVarios, pesoSacoRef: it.pesoSacoRef, parcela, custo: custoTalhao, obs: obs.trim(), ...montarNutrientesSalvos(it),
-                            } });
-                        });
-                    });
-                    onSave({ multiplos: true, registros });
-                    return;
-                }
-                if (itensComCusto.length > 1 && talhao) {
-                    const registros = itensComCusto.map((it) => ({ talhaoId: talhao.id, dados: {
-                        id: uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
-                        quantidade: Number(it.quantidade), unidade: it.unidade, pesoSacoRef: it.pesoSacoRef, parcela,
-                        custo: it.custo != null ? Number(it.custo.toFixed(2)) : null, obs: obs.trim(), ...montarNutrientesSalvos(it),
-                    } }));
-                    onSave({ multiplos: true, registros });
-                    return;
-                }
-                const it = itensComCusto[0];
-                onSave({
-                    id: initial ? initial.id : uid(), data, produto: it.produto.trim(), formulacao: it.formulacao.trim(),
-                    quantidade: Number(it.quantidade), unidade: it.unidade, pesoSacoRef: it.pesoSacoRef, parcela,
-                    custo: it.custo != null ? Number(it.custo.toFixed(2)) : null, obs: obs.trim(), ...montarNutrientesSalvos(it),
-                });
-            } },
+        React.createElement(PrimaryBtn, { disabled: !valido, onClick: salvar },
             React.createElement(Icon, { name: "check", size: 18 }),
             " ",
             initial ? "Salvar alterações" : aplicarVarios ? `Registrar em ${talhoesSelecionados.length} talh\u00F5es` : "Registrar")));
@@ -3217,8 +3225,8 @@ function DefensivoForm({ onSave, onClose, initial, prefill, compras, talhao, tal
         if (f) setFormulacao(f);
     }, []);
     const [alvo, setAlvo] = useState(initial ? initial.alvo : PRAGAS_COMUNS[0]);
-    const [doseHa, setDose] = useState(initial ? String(initial.dose) : "");
-    const [unidadeHa, setUnidade] = useState(initial ? initial.unidade : "L/ha");
+    const [doseHa, setDose] = useState(initial ? String(initial.dose) : prefill && prefill.dose ? String(prefill.dose) : "");
+    const [unidadeHa, setUnidade] = useState(initial ? initial.unidade : (prefill && prefill.unidade) || "L/ha");
     // modo de registro: dose por hectare ou por bombada (como no herbicida)
     const [modo, setModo] = useState(initial && initial.numBombadas ? "bomba" : "ha");
     const [numBombadas, setNumBombadas] = useState(initial && initial.numBombadas != null ? String(initial.numBombadas) : "");
@@ -3231,7 +3239,7 @@ function DefensivoForm({ onSave, onClose, initial, prefill, compras, talhao, tal
     const updExtra = (i, campo, v) => setExtras((prev) => prev.map((x, idx) => idx === i ? { ...x, [campo]: v } : x));
     const delExtra = (i) => setExtras((prev) => prev.filter((_, idx) => idx !== i));
     const [carencia, setCarencia] = useState(initial && initial.carencia != null ? String(initial.carencia) : "");
-    const [obs, setObs] = useState(initial ? initial.obs || "" : "");
+    const [obs, setObs] = useState(initial ? initial.obs || "" : (prefill && prefill.obs) || "");
     const [aplicarVarios, setAplicarVarios] = useState(false);
     const [talhoesSelecionados, setTalhoesSelecionados] = useState(() => (talhoes || []).map((t) => t.id));
     const toggleTalhaoSelecionado = (id) => setTalhoesSelecionados((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
@@ -3265,6 +3273,7 @@ function DefensivoForm({ onSave, onClose, initial, prefill, compras, talhao, tal
     const precoIncompativel = infoPreco && baseTipoCompra && baseTipoCompra !== baseTipoDose;
     const custoPorUnidade = infoPreco && !precoIncompativel ? infoPreco.precoPorBase : null;
     return (React.createElement(Modal, { title: initial ? "Editar aplicação de defensivo" : "Registrar aplicação de defensivo", onClose: onClose },
+        !initial && prefill && prefill.dose && React.createElement("p", { className: "bg-[#e7ebdd] rounded-xl p-3 mb-4 text-sm text-stone-800" }, "A dose agendada j\u00E1 est\u00E1 preenchida. Confira o alvo, ajuste se precisar e toque em Registrar."),
         React.createElement(Field, { label: "Data da aplica\u00E7\u00E3o" },
             React.createElement("input", { type: "date", className: inputCls, value: data, onChange: (e) => setData(e.target.value) })),
         !initial && talhoes && talhoes.length > 1 && (React.createElement("label", { className: "flex items-center gap-2 mb-3 -mt-1 text-sm text-stone-700 bg-[#f2ece0] rounded-lg px-3 py-2" },
@@ -6059,6 +6068,24 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
         }
         return null;
     };
+    // Ao concluir um agendamento, leva a quantidade agendada pro formulário:
+    // adubo vai como total do setor (o mesmo número do card); defensivo vai
+    // como dose por hectare, que é como aquele formulário registra.
+    const prefillConclusao = ({ talhaoId, item }, defensivo) => {
+        const base = { data: item.data, produto: item.produto, obs: item.obs || "" };
+        const q = Number(item.quantidade);
+        if (!(q > 0) || !item.unidade) return base;
+        if (item.unidade === "sacos" && !defensivo) return { ...base, quantidade: q, unidade: "sacos", pesoSacoRef: item.pesoSacoRef };
+        const conv = converterParaTotalNoTalhao(q, item.unidade, talhaoId);
+        const total = conv ? conv.total : item.unidade === "sacos" ? q * (Number(item.pesoSacoRef) || 50) : (item.unidade === "kg" || item.unidade === "L") ? q : null;
+        const un = conv ? conv.unidadeGrande : item.unidade === "L" ? "L" : "kg";
+        if (defensivo) {
+            if (item.unidade === "L/ha" || item.unidade === "kg/ha") return { ...base, dose: q, unidade: item.unidade };
+            const area = Number(((talhoes || []).find((t) => t.id === talhaoId) || {}).area) || 0;
+            return total > 0 && area > 0 ? { ...base, dose: Math.round(total / area * 10000) / 10000, unidade: un + "/ha" } : base;
+        }
+        return total > 0 ? { ...base, quantidade: Math.round(total * 100) / 100, unidade: un } : base;
+    };
     // Junta tudo (agendamentos + histórico real) num único mapa por data
     const eventosPorDia = {};
     const addEvento = (iso, ev) => { (eventosPorDia[iso] = eventosPorDia[iso] || []).push(ev); };
@@ -6276,13 +6303,13 @@ function CalendarioScreen({ talhoes, analises, tabelas, adubacoes, defensivos, d
             } })),
         editando && (React.createElement(AgendamentoForm, { talhoes: talhoes, compras: compras, initial: editando, onClose: () => setEditando(null), onSave: (a) => { onUpdateAgendamento(a.talhaoId, a); setEditando(null); } })),
         editandoIrrigacao && (React.createElement(EditarIrrigacaoForm, { initial: editandoIrrigacao.item, onClose: () => setEditandoIrrigacao(null), onSave: (r) => { onUpdateAdubacao(editandoIrrigacao.talhaoId, r); setEditandoIrrigacao(null); } })),
-        concluindo && (React.createElement(AdubacaoForm, { compras: compras, talhao: (talhoes || []).find((t) => t.id === concluindo.talhaoId), prefill: { data: concluindo.item.data, produto: concluindo.item.produto }, onClose: () => setConcluindo(null), onSave: (a) => {
+        concluindo && (React.createElement(AdubacaoForm, { compras: compras, talhao: (talhoes || []).find((t) => t.id === concluindo.talhaoId), prefill: prefillConclusao(concluindo, false), onClose: () => setConcluindo(null), onSave: (a) => {
                 if (a.multiplos) { onAddAdubacaoEmLote(a.registros); }
                 else { onAddAdubacao(concluindo.talhaoId, a); }
                 onDeleteAgendamento(concluindo.talhaoId, concluindo.item.id);
                 setConcluindo(null);
             } })),
-        concluindoDefensivo && (React.createElement(DefensivoForm, { compras: compras, talhao: (talhoes || []).find((t) => t.id === concluindoDefensivo.talhaoId), prefill: { data: concluindoDefensivo.item.data, produto: concluindoDefensivo.item.produto }, onClose: () => setConcluindoDefensivo(null), onSave: (d) => {
+        concluindoDefensivo && (React.createElement(DefensivoForm, { compras: compras, talhao: (talhoes || []).find((t) => t.id === concluindoDefensivo.talhaoId), prefill: prefillConclusao(concluindoDefensivo, true), onClose: () => setConcluindoDefensivo(null), onSave: (d) => {
                 onAddDefensivo(concluindoDefensivo.talhaoId, d);
                 onDeleteAgendamento(concluindoDefensivo.talhaoId, concluindoDefensivo.item.id);
                 setConcluindoDefensivo(null);
@@ -7187,7 +7214,7 @@ function TelaAjuda({ onBack, onAbrirNovoTalhao, onAbrirFinanceiro, onAbrirCalcul
             ["Dar mais dose nos meses de foco", "Quando você agenda a mesma aplicação em várias datas de uma vez e o setor tem meses de foco definidos na análise, aparece a caixinha “Dar mais dose nos meses de foco do setor”. Marcada, a quantidade que você digita vale para a média: os meses de foco recebem a porcentagem a mais definida no setor e os outros meses recebem um pouco menos, de modo que o total fica o mesmo. O app mostra “Pesos por data” para você conferir (ex.: Jan ×1,07 · Fev ×1,07 · Mai ×0,86). Desmarque a caixinha se quiser a mesma quantidade em todas as datas. Não vale para defensivo e só atua quando há 2 ou mais datas."],
             ["Dose por hectare ou por planta", "No campo Unidade do agendamento, al\u00E9m de kg, litros e sacos (quantidade total), tem as op\u00E7\u00F5es de dose: kg/ha, L/ha, g/planta e mL/planta. Ao escolher uma delas e digitar a dose, o app calcula na hora a quantidade total pro setor (usando a \u00E1rea ou o n\u00FAmero de plantas cadastrado no talh\u00E3o) e mostra logo abaixo, ex: \"Quantidade nesse setor: 25,7 kg\". Se marcar \"Agendar nos talh\u00F5es de uma vez\", aparece a lista com a quantidade de cada setor, cada um calculado pelo seu pr\u00F3prio tamanho \u2014 assim voc\u00EA j\u00E1 sabe quanto separar de adubo pra cada um. Se um talh\u00E3o n\u00E3o tiver o n\u00FAmero de plantas cadastrado, o app avisa em vez de calcular errado (edite o talh\u00E3o pra informar)."],
             ["Quantidade no card do dia", "Ao tocar num dia do {{Calend\u00E1rio|calendario}}, cada aplica\u00E7\u00E3o mostra uma etiqueta verde ao lado do nome do produto com a quantidade total pra aquele setor (kg ou L) \u2014 j\u00E1 convertida quando o agendamento foi feito em dose por hectare ou por planta. Aparece nos agendamentos, nas aduba\u00E7\u00F5es j\u00E1 registradas e nos defensivos, do lado do bot\u00E3o Conclu\u00EDdo."],
-            ["Concluir", "Ao tocar num dia com agendamento e marcar como conclu\u00EDdo, o app abre o registro de verdade j\u00E1 preenchido com data e produto \u2014 voc\u00EA s\u00F3 confirma a quantidade (e, se for calc\u00E1rio ou adubo em v\u00E1rios talh\u00F5es, em quais setores entrou). Ao salvar, a\u00ED sim entra no hist\u00F3rico, no custo e desconta do estoque, e o agendamento some da lista de pendentes."],
+            ["Concluir", "Ao tocar num dia com agendamento e marcar como conclu\u00EDdo, o app abre o registro de verdade j\u00E1 preenchido com data, produto e a quantidade que estava agendada. Confira, ajuste se mudou algo e toque em Registrar no final. Nada \u00E9 salvo antes disso. No defensivo, confira tamb\u00E9m o alvo. Ao salvar, a\u00ED sim entra no hist\u00F3rico, no custo e desconta do estoque, e o agendamento some da lista de pendentes."],
             ["\u00C9pocas do ano", "No fim da tela tem um quadro de refer\u00EAncia (tipo um calend\u00E1rio agr\u00EDcola) mostrando em quais meses cada atividade costuma ser recomendada pro caf\u00E9 conilon \u2014 an\u00E1lise de solo, aduba\u00E7\u00E3o, poda, colheita, controle de pragas espec\u00EDficas, etc. \u00C9 s\u00F3 uma refer\u00EAncia geral, vale ajustar pro clima da sua regi\u00E3o."],
             ["Aviso de atraso", "Na aba Calend\u00E1rio, um card vermelho aparece automaticamente sempre que tiver algum agendamento atrasado (data j\u00e1 passou e n\u00e3o foi marcado como conclu\u00eddo), com o nome do talh\u00e3o e o que falta fazer. Toque no card pra ir direto ao Calend\u00e1rio e resolver."],
             ["Aviso do dia da aplica\u00E7\u00E3o", "Al\u00E9m do aviso de atraso, um card azul separado aparece quando algo est\u00E1 agendado exatamente para hoje \u2014 avisando no pr\u00F3prio dia, sem esperar atrasar pra voc\u00EA ficar sabendo."],
