@@ -82,8 +82,8 @@
 <script>
 "use strict";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
-const APP_VERSION = "build-2026-12-23-v224-concluir-conferir";
-const APP_UPDATED_AT = "23/12/2026";
+const APP_VERSION = "build-2026-12-26-v225-custo-detalhado";
+const APP_UPDATED_AT = "26/12/2026";
 const APP_VERSION_DISPLAY = "NutriCaf\u00E9 " + (APP_VERSION.match(/v\d+/) || ["v?"])[0] + " \u00B7 Atualizado em " + APP_UPDATED_AT + " \u00B7 \u00A9 2026";
 /* ---------------------------------------------------------------
    ÍCONES — SVGs simples embutidos (sem dependência externa)
@@ -6694,6 +6694,81 @@ function GraficoSetorFinanceiro({ linhas, ano }) {
         React.createElement("p", { className: "text-[11px] font-semibold tracking-wide text-stone-500 uppercase mb-2" }, "Receitas x Despesas por talh\u00E3o \u2014 " + ano),
         React.createElement("div", { style: { height: Math.max(220, nomes.length * 36) + "px" } }, React.createElement("canvas", { ref: canvasRef }))));
 }
+/* ---- Composição do custo por saca / por planta ------------------------
+   Abre a conta: cada produto aplicado e cada despesa, com o valor e quanto
+   representa por saca (ou por planta). A soma é sempre igual ao gasto total. */
+function agruparCusto(itensSoltos, total) {
+    const grupos = {};
+    itensSoltos.forEach((x) => {
+        const v = Number(x.valor) || 0;
+        if (!v) return;
+        const g = grupos[x.categoria] || (grupos[x.categoria] = { categoria: x.categoria, valor: 0, itens: {} });
+        const k = String(x.nome).trim().toLowerCase();
+        const it = g.itens[k] || (g.itens[k] = { nome: String(x.nome).trim(), valor: 0, n: 0, qtd: 0, un: x.un || "", rotulo: x.rotulo });
+        g.valor += v; it.valor += v; it.n += x.n || 1; it.qtd += Number(x.qtd) || 0; if (!(Number(x.qtd) > 0)) it.semQtd = true;
+    });
+    const lista = Object.values(grupos).map((g) => ({ ...g, itens: Object.values(g.itens).sort((a, b) => b.valor - a.valor) })).sort((a, b) => b.valor - a.valor);
+    const resto = total - lista.reduce((s, g) => s + g.valor, 0);
+    if (Math.abs(resto) >= 0.01) lista.push({ categoria: "Outros", valor: resto, itens: [] });
+    return lista;
+}
+function composicaoAplicado(itens, compras, total) {
+    const soltos = resumirAplicadosPorProduto(itens, compras).map((m) => ({ categoria: m.categoria === "Adubo" ? "Aduba\u00E7\u00E3o" : m.categoria, nome: m.produto, valor: m.custo, n: m.n, qtd: m.qtd, un: m.un, rotulo: ["aplica\u00E7\u00E3o", "aplica\u00E7\u00F5es"] }));
+    itens.forEach(({ ds }) => (ds || []).forEach((d) => soltos.push({ categoria: d.categoria || "Outro", nome: d.descricao || d.categoria || "Despesa", valor: d.valorTotal, rotulo: ["lan\u00E7amento", "lan\u00E7amentos"] })));
+    return agruparCusto(soltos, total);
+}
+function composicaoDesembolso(comprasPeriodo, itens, total) {
+    const soltos = comprasPeriodo.map((c) => ({ categoria: "Compras: " + (c.categoria || "Outro"), nome: c.produto || c.descricao || "Compra", valor: c.valorTotal, rotulo: ["compra", "compras"] }));
+    itens.forEach(({ ds }) => (ds || []).filter((d) => !d.baixaEstoque).forEach((d) => soltos.push({ categoria: "Despesas: " + (d.categoria || "Outro"), nome: d.descricao || d.categoria || "Despesa", valor: d.valorTotal, rotulo: ["lan\u00E7amento", "lan\u00E7amentos"] })));
+    return agruparCusto(soltos, total);
+}
+// aplicações sem preço: não entram na conta, então o app avisa
+function aplicadosSemCusto(itens) {
+    const nomes = {};
+    itens.forEach(({ ad, de }) => ad.concat(de).forEach((a) => { if (a.produto && a.produto !== "Irriga\u00E7\u00E3o" && !(Number(a.custo) > 0)) nomes[a.produto.trim()] = (nomes[a.produto.trim()] || 0) + 1; }));
+    return Object.entries(nomes).map(([nome, n]) => nome + " (" + n + "x)");
+}
+const valorPorUnidade = (v, divisor, un) => { const x = v / divisor; return (x > 0 && x < 0.01 ? "menos de R$ 0,01" : "R$ " + fmtBR(x, 2)) + "/" + un; };
+const detalheItemCusto = (it) => (it.qtd > 0 && !it.semQtd ? numRel(it.qtd) + " " + it.un + " \u00B7 " : "") + it.n + " " + (it.n === 1 ? it.rotulo[0] : it.rotulo[1]);
+function linhasPdfComposicao(grupos, divisor, un) {
+    const out = [];
+    grupos.forEach((g) => {
+        out.push([g.categoria.toUpperCase(), "R$ " + fmtBR(g.valor, 2), valorPorUnidade(g.valor, divisor, un)]);
+        g.itens.forEach((it) => out.push(["- " + it.nome, "R$ " + fmtBR(it.valor, 2), valorPorUnidade(it.valor, divisor, un) + " \u00B7 " + detalheItemCusto(it)]));
+    });
+    return out;
+}
+function CartaoComposicaoCusto({ titulo, grupos, total, divisor, unidade, semCusto, inicioAberto }) {
+    const [aberto, setAberto] = useState(!!inicioAberto);
+    if (!(divisor > 0) || !grupos.length) return null;
+    const h = React.createElement;
+    return h("div", { className: "bg-white rounded-2xl shadow-sm mb-3 overflow-hidden" },
+        h("button", { type: "button", onClick: () => setAberto(!aberto), "aria-expanded": aberto, className: "w-full flex items-center justify-between gap-3 p-4 text-left" },
+            h("span", { className: "min-w-0" },
+                h("span", { className: "block text-sm font-bold text-stone-800" }, titulo),
+                h("span", { className: "block text-xs text-stone-500 mt-0.5" }, "R$ " + fmtBR(total, 2) + " \u00F7 " + fmtBR(divisor, 0) + " " + unidade + "s = R$ " + fmtBR(total / divisor, 2) + " por " + unidade)),
+            h("span", { className: "text-xs font-bold text-[#33422e] border border-[#33422e] rounded-lg px-3 py-1.5 shrink-0" }, aberto ? "Fechar" : "Abrir")),
+        aberto && h("div", { className: "px-4 pb-4" },
+            grupos.map((g) => h("div", { key: g.categoria, className: "mb-3" },
+                h("div", { className: "flex items-start justify-between gap-3 bg-[#eef3e8] rounded-lg px-3 py-2" },
+                    h("span", { className: "text-sm font-bold text-[#33422e] min-w-0" }, g.categoria),
+                    h("span", { className: "text-right shrink-0" },
+                        h("span", { className: "block text-sm font-bold text-[#33422e]" }, "R$ " + fmtBR(g.valor, 2)),
+                        h("span", { className: "block text-xs text-[#4c6146]" }, valorPorUnidade(g.valor, divisor, unidade)))),
+                g.itens.map((it) => h("div", { key: it.nome, className: "flex items-start justify-between gap-3 px-3 py-2 border-b border-stone-100" },
+                    h("span", { className: "min-w-0" },
+                        h("span", { className: "block text-sm text-stone-800 break-words" }, it.nome),
+                        h("span", { className: "block text-xs text-stone-500" }, detalheItemCusto(it))),
+                    h("span", { className: "text-right shrink-0" },
+                        h("span", { className: "block text-sm font-semibold text-stone-800" }, "R$ " + fmtBR(it.valor, 2)),
+                        h("span", { className: "block text-xs text-stone-500" }, valorPorUnidade(it.valor, divisor, unidade))))))),
+            h("div", { className: "flex items-center justify-between gap-3 bg-[#33422e] text-white rounded-lg px-3 py-2.5" },
+                h("span", { className: "text-sm font-bold" }, "Total"),
+                h("span", { className: "text-right" },
+                    h("span", { className: "block text-sm font-bold" }, "R$ " + fmtBR(total, 2)),
+                    h("span", { className: "block text-xs text-[#cdd7c4]" }, "R$ " + fmtBR(total / divisor, 2) + "/" + unidade))),
+            semCusto && semCusto.length > 0 && h("p", { className: "text-xs text-[#7a4a12] bg-[#fdf3e0] rounded-lg px-3 py-2 mt-3" }, "Aplicado, mas sem pre\u00E7o, ent\u00E3o n\u00E3o entrou na conta: " + semCusto.join(", ") + ". Cadastre a compra em Financeiro. Depois abra a aplica\u00E7\u00E3o no talh\u00E3o, toque em editar e salve, que o custo \u00E9 calculado.")));
+}
 function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos, receitas, despesas, compras, embutido, onBack }) {
     const anoAtual = new Date().getFullYear();
     const anoDe = (item) => Number(String(item.data).slice(0, 4));
@@ -6756,6 +6831,15 @@ function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos
     const usaPlanta = !(sacasEsperadasTotal > 0) && plantasTotal > 0;
     const custoPorPlantaGeral = plantasTotal > 0 ? totalGeral.totalGasto / plantasTotal : null;
     const custoPorPlantaDesembolso = plantasTotal > 0 ? desembolsoTotal / plantasTotal : null;
+    // abre a conta do custo por saca (ou por planta)
+    const divisorCusto = usaPlanta ? plantasTotal : sacasEsperadasTotal;
+    const unidadeCusto = usaPlanta ? "planta" : "saca";
+    const compAplicado = composicaoAplicado(linhas, compras, totalGeral.totalGasto);
+    const compDesembolso = composicaoDesembolso(comprasDoAno, linhas, desembolsoTotal);
+    const pdfComposicaoGeral = () => divisorCusto > 0 ? [
+        ...(compAplicado.length ? [["J\u00C1 APLICADO NO CAMPO, ITEM POR ITEM", ""], ...linhasPdfComposicao(compAplicado, divisorCusto, unidadeCusto)] : []),
+        ...(compDesembolso.length ? [["TOTAL DESEMBOLSADO, ITEM POR ITEM", ""], ...linhasPdfComposicao(compDesembolso, divisorCusto, unidadeCusto)] : []),
+    ] : [];
     const despesasPorCategoria = {};
     CATEGORIAS_DESPESA.forEach((c) => { despesasPorCategoria[c] = 0; });
     talhoes.forEach((t) => {
@@ -6781,10 +6865,11 @@ function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos
                 ["Despesas gerais", "R$ " + fmtBR(totalDespesasGerais, 2)],
                 ["Total desembolsado (compras + despesas)", "R$ " + fmtBR(desembolsoTotal, 2)],
             ] }) },
-        { id: "custosaca", label: "Custo por saca (ou por planta, se n\u00E3o houver produ\u00E7\u00E3o esperada)", gerar: () => usaPlanta ? ({ titulo: "Custo por planta", linhas: [["Plantas (total)", fmtBR(plantasTotal, 0)], ["J\u00E1 aplicado no campo", "R$ " + fmtBR(custoPorPlantaGeral, 2) + " por planta"], ["Total desembolsado", "R$ " + fmtBR(custoPorPlantaDesembolso, 2) + " por planta"]] }) : ({ titulo: "Custo por saca", linhas: custoPorSacaGeral == null ? [] : [
+        { id: "custosaca", label: "Custo por saca (ou por planta, se n\u00E3o houver produ\u00E7\u00E3o esperada)", gerar: () => usaPlanta ? ({ titulo: "Custo por planta", linhas: [["Plantas (total)", fmtBR(plantasTotal, 0)], ["J\u00E1 aplicado no campo", "R$ " + fmtBR(custoPorPlantaGeral, 2) + " por planta"], ["Total desembolsado", "R$ " + fmtBR(custoPorPlantaDesembolso, 2) + " por planta"], ...pdfComposicaoGeral()] }) : ({ titulo: "Custo por saca", linhas: custoPorSacaGeral == null ? [] : [
                 ["Sacas esperadas", fmtBR(sacasEsperadasTotal, 0)],
                 ["Já aplicado no campo", "R$ " + fmtBR(custoPorSacaGeral, 2)],
                 ["Total desembolsado", custoPorSacaDesembolso != null ? "R$ " + fmtBR(custoPorSacaDesembolso, 2) : "—"],
+                ...pdfComposicaoGeral(),
             ] }) },
         { id: "grafico", label: "Gráfico receita x despesa por setor", grafico: () => [...linhas].sort((a, b) => b.totalGasto - a.totalGasto).map((l) => ({ nome: l.talhao.nome, receita: l.totalReceita, despesa: l.totalGasto })) },
         { id: "setores", label: "Resumo por setor (talhão)", gerar: () => ({ titulo: "Por setor (talhão)", linhas: [...linhas].sort((a, b) => b.totalGasto - a.totalGasto).map((l) => [l.talhao.nome, "Lucro R$ " + fmtBR(l.lucro, 2), "Receita R$ " + fmtBR(l.totalReceita, 2) + " · Despesa R$ " + fmtBR(l.totalGasto, 2) + (l.margem != null ? " · Margem " + fmtBR(l.margem, 1) + "%" : "") + (l.custoPorSaca != null ? " · Custo/saca R$ " + fmtBR(l.custoPorSaca, 2) : "") + (l.custoPorSaca == null && Number(l.talhao.numPlantas) > 0 ? " \u00B7 Custo/planta R$ " + fmtBR(l.totalGasto / Number(l.talhao.numPlantas), 2) : "")]) }) },
@@ -6894,6 +6979,8 @@ function RelatorioFinanceiroScreen({ talhoes, adubacoes, ocorrencias, defensivos
                             React.createElement("span", { className: "font-bold text-lg text-red-300" },
                                 "R$ ",
                                 fmtBR(custoPorSacaDesembolso, 2))))))),
+                React.createElement(CartaoComposicaoCusto, { titulo: "O que entra no custo por " + unidadeCusto + " (j\u00E1 aplicado)", grupos: compAplicado, total: totalGeral.totalGasto, divisor: divisorCusto, unidade: unidadeCusto, semCusto: aplicadosSemCusto(linhas), inicioAberto: true }),
+                React.createElement(CartaoComposicaoCusto, { titulo: "O que entra no total desembolsado", grupos: compDesembolso, total: desembolsoTotal, divisor: divisorCusto, unidade: unidadeCusto }),
                 React.createElement(ExportarRelatorio, { chave: "geral", titulo: "Relat\u00F3rio Financeiro Geral", subtitulo: (periodoAtivo ? "Per\u00EDodo " : "Ano ") + ano, opcoes: opcoesGeral, observacao: observacaoGeral }),
                 (CATEGORIAS_DESPESA.some((c) => despesasPorCategoria[c] > 0) || CATEGORIAS_COMPRA.some((c) => comprasPorCategoria[c] > 0)) && (React.createElement("div", { className: "bg-white rounded-2xl shadow-sm p-3" },
                     React.createElement("p", { className: "text-xs font-semibold tracking-wide text-stone-500 uppercase mb-2" }, "Gasto por categoria"),
@@ -6966,6 +7053,11 @@ function RelatorioDetalheTalhao({ linha, ano, compras }) {
         produtoPorUnidade[un] = (produtoPorUnidade[un] || 0) + Number(d.quantidadeProduto);
     });
     const aplicadosTalhao = resumirAplicadosPorProduto([{ talhao, ad, de }], compras);
+    // abre a conta do custo por saca (ou por planta)
+    const divisorCusto = custoPorSaca != null ? sacasEsperadas : (Number(talhao.numPlantas) || 0);
+    const unidadeCusto = custoPorSaca != null ? "saca" : "planta";
+    const compCusto = composicaoAplicado([{ talhao, ad, de, ds }], compras, totalGasto);
+    const pdfComposicao = () => divisorCusto > 0 ? linhasPdfComposicao(compCusto, divisorCusto, unidadeCusto) : [];
     const ordenaDataT = (arr) => [...arr].sort((a, b) => (a.data < b.data ? -1 : 1));
     const opcoesTalhao = [
         { id: "resumo", label: "Resumo (gasto, receita, lucro, margem)", gerar: () => ({ titulo: "Resumo", linhas: [
@@ -6974,7 +7066,7 @@ function RelatorioDetalheTalhao({ linha, ano, compras }) {
                 ["Lucro", "R$ " + fmtBR(lucro, 2)],
                 ["Margem de lucro", margem != null ? fmtBR(margem, 1) + "%" : "—"],
             ] }) },
-        { id: "custosaca", label: "Custo por saca (ou por planta, se n\u00E3o houver produ\u00E7\u00E3o esperada)", gerar: () => (custoPorSaca == null && Number(talhao.numPlantas) > 0) ? ({ titulo: "Custo por planta", linhas: [["Plantas", fmtBR(Number(talhao.numPlantas), 0)], ["Custo por planta", "R$ " + fmtBR(totalGasto / Number(talhao.numPlantas), 2)]] }) : ({ titulo: "Custo por saca", linhas: custoPorSaca == null ? [] : [["Sacas esperadas", fmtBR(sacasEsperadas, 0)], ["Custo por saca (esperado)", "R$ " + fmtBR(custoPorSaca, 2)]] }) },
+        { id: "custosaca", label: "Custo por saca (ou por planta, se n\u00E3o houver produ\u00E7\u00E3o esperada)", gerar: () => (custoPorSaca == null && Number(talhao.numPlantas) > 0) ? ({ titulo: "Custo por planta", linhas: [["Plantas", fmtBR(Number(talhao.numPlantas), 0)], ["Custo por planta", "R$ " + fmtBR(totalGasto / Number(talhao.numPlantas), 2)], ...pdfComposicao()] }) : ({ titulo: "Custo por saca", linhas: custoPorSaca == null ? [] : [["Sacas esperadas", fmtBR(sacasEsperadas, 0)], ["Custo por saca (esperado)", "R$ " + fmtBR(custoPorSaca, 2)], ...pdfComposicao()] }) },
         { id: "categoria", label: "Gasto por categoria", gerar: () => ({ titulo: "Gasto por categoria", linhas: categoriasOrdenadas.map(([tipo, valor]) => [tipo, "R$ " + fmtBR(valor, 2)]) }) },
         { id: "aplicados", label: "Produtos aplicados (quantidade e custo médio)", gerar: () => ({ titulo: "Produtos aplicados", linhas: aplicadosTalhao.map((m) => [m.produto, m.custo > 0 ? "R$ " + fmtBR(m.custo, 2) : "—", m.categoria + " · " + m.n + (m.n === 1 ? " aplicação" : " aplicações") + (m.qtd > 0 ? " · " + numRel(m.qtd) + " " + m.un : "") + (m.precoUn != null ? " · custo médio R$ " + fmtBR(m.precoUn, 2) + "/" + m.un : "")]) }) },
         { id: "irrig", label: "Irrigações feitas (total e datas)", gerar: () => { const ir = ordenaDataT(ad.filter((a) => a.produto === "Irrigação")); return { titulo: "Irrigações", linhas: ir.length === 0 ? [] : [["Total de irrigações", String(ir.length)], ["Datas", ir.map((a) => dataBRrel(a.data)).join(", ")]] }; } },
@@ -7019,6 +7111,7 @@ function RelatorioDetalheTalhao({ linha, ano, compras }) {
                 React.createElement("span", { className: "font-bold text-lg text-red-300" },
                     "R$ ",
                     fmtBR(custoPorSaca, 2))))),
+        React.createElement(CartaoComposicaoCusto, { titulo: "O que entra no custo por " + unidadeCusto, grupos: compCusto, total: totalGasto, divisor: divisorCusto, unidade: unidadeCusto, semCusto: aplicadosSemCusto([{ ad, de }]), inicioAberto: true }),
         React.createElement(ExportarRelatorio, { chave: "talhao", titulo: "Relat\u00F3rio Financeiro \u2014 " + talhao.nome, subtitulo: (/^\d{4}$/.test(String(ano)) ? "Ano " : "Per\u00EDodo ") + ano, opcoes: opcoesTalhao }),
         React.createElement(ListaAplicadosProdutos, { resumo: aplicadosTalhao }),
         categoriasOrdenadas.length > 0 && (React.createElement("div", { className: "bg-white rounded-2xl shadow-sm p-3" },
@@ -7244,6 +7337,7 @@ function TelaAjuda({ onBack, onAbrirNovoTalhao, onAbrirFinanceiro, onAbrirCalcul
         { id: "relatorio", titulo: "Relat\u00F3rio financeiro", itens: [
             ["Vis\u00E3o geral ou por talh\u00E3o", "Seletor no topo alterna entre o total somado de toda a lavoura e o detalhe de um talh\u00E3o espec\u00EDfico, com data e valor de cada despesa/receita individualmente."],
             ["Custo por saca", "Mostra quanto est\u00E1 custando produzir cada saca de caf\u00E9, com base na produtividade esperada que voc\u00EA cadastrou no talh\u00E3o \u2014 \u00FAtil pra comparar a efici\u00EAncia de um setor em rela\u00E7\u00E3o a outro."],
+            ["O que entra no custo", "Logo abaixo do custo por saca (ou por planta, quando n\u00E3o h\u00E1 produ\u00E7\u00E3o esperada) o app abre a conta: cada produto aplicado e cada despesa, com a quantidade, o valor e quanto d\u00E1 por saca ou por planta, separados por categoria. Na vis\u00E3o geral h\u00E1 dois cart\u00F5es: o que j\u00E1 foi aplicado no campo e o total desembolsado (compras + despesas). Toque no t\u00EDtulo para abrir ou fechar. O mesmo detalhe sai no PDF quando a op\u00E7\u00E3o Custo por saca est\u00E1 marcada."],
             ["Gr\u00E1fico por setor", "Barras lado a lado por talh\u00E3o (setor): Receitas em verde e Despesas em vermelho, ordenadas do setor que mais gastou pro que menos gastou. Toque numa barra pra ver o valor exato em reais. S\u00F3 aparece quando j\u00E1 existe algum lan\u00E7amento no ano selecionado."],
             ["Gasto por categoria", "Separa por Aduba\u00E7\u00E3o, Defensivo, Herbicida (categoria pr\u00F3pria, n\u00E3o entra mais junto com Defensivo), M\u00E3o de obra, Combust\u00EDvel, etc."],
             ["Herbicida aplicado", "No detalhe de cada talh\u00E3o, um card mostra o total de bombadas, litros de calda pulverizada e quantidade de produto usados no ano \u2014 separado por produto, se foi mistura."],
